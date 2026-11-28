@@ -42,10 +42,17 @@
     "LICENSE"
   ],
   "scripts": {
+    "prepare": "effect-tsgo patch --typescript --oxlint",
+    "typecheck": "effect-tsgo tsc --noEmit",
     "lint": "effect-tsgo oxlint --type-aware",
-    "check": "effect-tsgo tsc --noEmit",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "check": "bun run typecheck && bun run lint",
     "build": "tsc -p tsconfig.build.json",
-    "test": "bun test"
+    "doctor": "effect-doctor --strict .",
+    "verify:faults": "bun scripts/verify-faults.ts",
+    "test": "bun test",
+    "verify": "bun run check && bun run format:check && bun run build && bun test && bun run doctor && bun run verify:faults"
   },
   "peerDependencies": {
     "@effect/ui": "*",
@@ -58,7 +65,9 @@
     "@oxlint/plugins": "1.95.0",
     "@types/bun": "1.4.5",
     "effect": "4.1.5",
+    "effect-config": "github:MaxFabian25/effect-config#ebb7775ee8959fa2581526622fca2cb420a4f430",
     "happy-dom": "21.0.4",
+    "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",
     "typescript": "7.0.2"

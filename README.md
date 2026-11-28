@@ -18,10 +18,14 @@ A production end-user agent bridge and WebMCP layer for [`@effect/ui`](https://g
 ## Usage
 
 ```ts
-import { BrowserHost } from "@effect/ui/html"
-import { Effect, Layer, Redacted, Schema } from "effect"
-import * as AgentBridge from "effect-ui-agent"
-import { ProjectSettings, SettingsMessage, Visibility } from "./ProjectSettings.ts"
+import { BrowserHost } from "@effect/ui/html";
+import { Effect, Layer, Redacted, Schema } from "effect";
+import * as AgentBridge from "effect-ui-agent";
+import {
+  ProjectSettings,
+  SettingsMessage,
+  Visibility,
+} from "./ProjectSettings.ts";
 
 const ProjectSettingsAgent = AgentBridge.expose(ProjectSettings, {
   label: "Project settings",
@@ -29,57 +33,65 @@ const ProjectSettingsAgent = AgentBridge.expose(ProjectSettings, {
   state: (model) => ({
     name: model.name,
     visibility: model.visibility,
-    hasApiKey: Redacted.value(model.apiKey).length > 0
+    hasApiKey: Redacted.value(model.apiKey).length > 0,
   }),
   actions: {
     setName: {
       description: "Rename the project",
       args: Schema.Struct({ name: Schema.String.check(Schema.isMinLength(1)) }),
-      toMessage: ({ name }, { source }) => SettingsMessage.UpdatedName({ name, source })
+      toMessage: ({ name }, { source }) =>
+        SettingsMessage.UpdatedName({ name, source }),
     },
     setVisibility: {
       description: "Change project visibility",
       args: Schema.Struct({ visibility: Visibility }),
       toMessage: ({ visibility }, { source }) =>
-        SettingsMessage.PickedVisibility({ visibility, source })
+        SettingsMessage.PickedVisibility({ visibility, source }),
     },
     setApiKey: {
       description: "Update the project API key (write-only secret)",
       secret: true,
       args: Schema.Struct({ apiKey: Schema.RedactedFromValue(Schema.String) }),
-      toMessage: ({ apiKey }, { source }) => SettingsMessage.UpdatedApiKey({ apiKey, source })
+      toMessage: ({ apiKey }, { source }) =>
+        SettingsMessage.UpdatedApiKey({ apiKey, source }),
     },
     deleteProject: {
       description: "Permanently delete the project and all its files",
       confirm: (model) => `Deletes "${model.name}" and all its files`,
       enabled: (model) => !model.deleted,
       args: Schema.Struct({}),
-      toMessage: (_args, { source }) => SettingsMessage.DeletedProject({ source })
-    }
-  }
-})
+      toMessage: (_args, { source }) =>
+        SettingsMessage.DeletedProject({ source }),
+    },
+  },
+});
 
-const Main = BrowserHost.mount(ProjectSettings, {}, document.getElementById("app")!).pipe(
+const Main = BrowserHost.mount(
+  ProjectSettings,
+  {},
+  document.getElementById("app")!,
+).pipe(
   Layer.provide(
     AgentBridge.layer({
       contracts: [ProjectSettingsAgent],
-      allow: (request) => window.confirm(request.confirm)
-    })
-  )
-)
+      allow: (request) => window.confirm(request.confirm),
+    }),
+  ),
+);
 
-Effect.runFork(Layer.launch(Main))
+Effect.runFork(Layer.launch(Main));
 ```
 
 To expose the bridge to browser agents through WebMCP:
 
 ```ts
-const bridge = yield* AgentBridge.AgentBridgeService
+const bridge = yield * AgentBridge.AgentBridgeService;
 if ("modelContext" in document && document.modelContext) {
-  yield* bridge.registerWebMcp(document.modelContext, {
-    prefix: "app_",
-    allow: (request) => askUser(request.confirm)
-  })
+  yield *
+    bridge.registerWebMcp(document.modelContext, {
+      prefix: "app_",
+      allow: (request) => askUser(request.confirm),
+    });
 }
 ```
 
@@ -89,15 +101,16 @@ Add `rows(model)` to a component contract to make its list searchable. Return on
 
 ```ts
 const ReviewQueueAgent = AgentBridge.expose(ReviewQueue, {
-	label: "Review queue",
-	state: () => ({}),
-	rows: ({ status, reviews }) => status === "ready"
-		? { status, rows: reviews.map(({ id, name }) => ({ id, label: name })) }
-		: { status },
-	actions: {}
-})
+  label: "Review queue",
+  state: () => ({}),
+  rows: ({ status, reviews }) =>
+    status === "ready"
+      ? { status, rows: reviews.map(({ id, name }) => ({ id, label: name })) }
+      : { status },
+  actions: {},
+});
 
-bridge.queryRows({ ref: "Review queue", text: "Payroll", limit: 5 })
+bridge.queryRows({ ref: "Review queue", text: "Payroll", limit: 5 });
 ```
 
 `queryRows` requires an exact component path or an exact unique visible label. A caller that knows the label can search without taking a snapshot. For a label shared by several lists, use the exact `ref` from `snapshot()` or `query()`. An absent, hidden, ambiguous, or non-opted-in component returns `{ status: "unavailable" }`.
@@ -113,10 +126,19 @@ Under `TestHost` and `HtmlPlay`, attach the mounted test root with `attachTestRo
 Use `effect-ui-agent/testing` to assert what the mounted bridge advertises in a given screen state:
 
 ```ts
-import { assertActionDiscoverable, assertActionNotDiscoverable } from "effect-ui-agent/testing"
+import {
+  assertActionDiscoverable,
+  assertActionNotDiscoverable,
+} from "effect-ui-agent/testing";
 
-assertActionDiscoverable(bridge, { label: "Project settings", action: "setName" })
-assertActionNotDiscoverable(bridge, { label: "Project settings", action: "showRecoveryCodes" })
+assertActionDiscoverable(bridge, {
+  label: "Project settings",
+  action: "setName",
+});
+assertActionNotDiscoverable(bridge, {
+  label: "Project settings",
+  action: "showRecoveryCodes",
+});
 ```
 
 The assertions require exactly one match or zero matches, respectively. The action name and
