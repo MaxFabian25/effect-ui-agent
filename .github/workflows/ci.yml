@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   verify:
-    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@a4ebfb903556d2a48df17f0eb223f9cd32c9d81e
+    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@ebb7775ee8959fa2581526622fca2cb420a4f430
     with:
       run-faults: true
       test-command: "bun run build && bun test"
