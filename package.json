@@ -59,17 +59,17 @@
     "effect": "^4.1.4"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.73.7",
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@fb618d4",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@fb618d4",
+    "@effect/tsgo": "0.74.1",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@d795fa2",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@d795fa2",
     "@oxlint/plugins": "1.95.0",
     "@types/bun": "1.4.5",
-    "effect": "4.1.5",
-    "effect-config": "github:MaxFabian25/effect-config#ebb7775ee8959fa2581526622fca2cb420a4f430",
+    "effect": "4.1.7",
+    "effect-config": "github:MaxFabian25/effect-config#eeaa099461afcf00edc148d33c32dcdeb65a597b",
     "happy-dom": "21.0.4",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
-    "oxlint-tsgolint": "7.0.2008",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   }
 }
