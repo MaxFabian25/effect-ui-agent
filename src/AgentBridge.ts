@@ -31,13 +31,10 @@ export interface AgentActionSpec<Model, Msg, Args = any> {
   readonly args: Schema.Codec<Args, unknown, never, never>;
   readonly secret?: boolean | undefined;
   readonly confirm?:
-    | string
-    | ((model: Model, args: Args) => string)
-    | undefined;
+    string | ((model: Model, args: Args) => string) | undefined;
   readonly enabled?: ((model: Model) => boolean) | undefined;
   readonly check?:
-    | ((model: Model, args: Args) => string | undefined)
-    | undefined;
+    ((model: Model, args: Args) => string | undefined) | undefined;
   readonly toMessage: (args: Args, meta: { readonly source: "agent" }) => Msg;
 }
 
@@ -195,8 +192,7 @@ export interface ActResult {
   readonly state: ReadonlyArray<ActStateEntry>;
   readonly revealed?: ReadonlyArray<ActRevealRecord> | undefined;
   readonly error?:
-    | { readonly step: number; readonly message: string }
-    | undefined;
+    { readonly step: number; readonly message: string } | undefined;
 }
 
 export interface ModelContextTool {
