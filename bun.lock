@@ -11,7 +11,7 @@
         "@oxlint/plugins": "1.95.0",
         "@types/bun": "1.4.5",
         "effect": "4.1.7",
-        "effect-config": "github:MaxFabian25/effect-config#fdb6bbb66a487e9513d6e6636fe9137e3374f0b9",
+        "effect-config": "github:MaxFabian25/effect-config#eeaa099461afcf00edc148d33c32dcdeb65a597b",
         "happy-dom": "21.0.4",
         "oxfmt": "0.80.0",
         "oxlint": "1.95.0",
@@ -189,7 +189,7 @@
 
     "effect": ["effect@4.1.7", "", {}, "sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing=="],
 
-    "effect-config": ["effect-config@github:MaxFabian25/effect-config#fdb6bbb", { "peerDependencies": { "@effect/tsgo": "^0.73.0", "@oxlint/plugins": "^1.0.0", "effect": "^4.0.0", "oxlint": "^1.0.0", "oxlint-tsgolint": "^7.0.0" }, "optionalPeers": ["@effect/tsgo", "@oxlint/plugins", "oxlint", "oxlint-tsgolint"], "hasInstallScript": true, "bin": { "effect-doctor": "./dist/bin.js" } }, "MaxFabian25-effect-config-fdb6bbb", "sha512-N5fJiZeq/IRK1CYWAyBDhIsA1Y1ZGNYzGBONo3ccPCAQ0wyvTOjLOMERq1QNMfWWF0WVeqe/fd7QTO2g+xoKww=="],
+    "effect-config": ["effect-config@github:MaxFabian25/effect-config#eeaa099", { "peerDependencies": { "@effect/tsgo": "^0.74.1", "@oxlint/plugins": "^1.0.0", "effect": "^4.0.0", "oxlint": "^1.0.0", "oxlint-tsgolint": "^7.0.0" }, "optionalPeers": ["@effect/tsgo", "@oxlint/plugins", "oxlint", "oxlint-tsgolint"], "hasInstallScript": true, "bin": { "effect-doctor": "./dist/bin.js" } }, "MaxFabian25-effect-config-eeaa099", "sha512-J0C5eHOj7AYZYkmbpmgL1QkJn/6yHr45pFzpmXbjkPZJMVhcnE/NbpCoZlya3vD1dMTy96PtB2/4dbym2Q1yXQ=="],
 
     "entities": ["entities@7.0.1", "", {}, "sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA=="],
 
