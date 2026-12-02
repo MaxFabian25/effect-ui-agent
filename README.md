@@ -1,6 +1,6 @@
 # effect-ui-agent
 
-A production end-user agent bridge and WebMCP layer for [`@effect/ui`](https://github.com/Effect-TS/ui).
+A production end-user agent bridge and WebMCP layer for `effect/ui`.
 
 `@effect/ui-devtools` gives developer agents access to raw message logs and time-travel debugging on loopback. `effect-ui-agent` solves the production counterpart: letting an embedded assistant or a browser agent (via WebMCP `document.modelContext`) read safe component state and run allow-listed, Schema-validated user actions with human confirmation gates and `Schema.Redacted` secret protection.
 
@@ -18,7 +18,7 @@ A production end-user agent bridge and WebMCP layer for [`@effect/ui`](https://g
 ## Usage
 
 ```ts
-import { BrowserHost } from "@effect/ui/html";
+import { BrowserHost } from "effect/ui/html";
 import { Effect, Layer, Redacted, Schema } from "effect";
 import * as AgentBridge from "effect-ui-agent";
 import {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
-import { Locator, TestHost } from "@effect/ui/testing";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 import { Effect, Layer, Redacted } from "effect";
 import { TestClock } from "effect/testing";
 import * as AgentBridge from "../src/index.ts";

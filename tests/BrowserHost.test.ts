@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { MessageLog, UiSchema } from "@effect/ui";
-import { BrowserHost, Html } from "@effect/ui/html";
+import { MessageLog, UiSchema } from "effect/ui";
+import { BrowserHost, Html } from "effect/ui/html";
 import { Effect, Layer, Predicate, Schema } from "effect";
 import { GlobalWindow } from "happy-dom";
 import * as AgentBridge from "../src/index.ts";

@@ -1,6 +1,6 @@
-import type { Component, MessageLog } from "@effect/ui";
-import { UiSchema } from "@effect/ui";
-import { BrowserHost, Html } from "@effect/ui/html";
+import type { Component, MessageLog } from "effect/ui";
+import { UiSchema } from "effect/ui";
+import { BrowserHost, Html } from "effect/ui/html";
 import { describe, expect, it } from "bun:test";
 import { Data, Effect, Predicate, Redacted, Schema } from "effect";
 import { GlobalWindow } from "happy-dom";

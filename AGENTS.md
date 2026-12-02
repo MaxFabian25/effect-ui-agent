@@ -1,13 +1,12 @@
 # effect-ui-agent
 
-Production end-user agent bridge and WebMCP (`document.modelContext`) layer for `@effect/ui`.
+Production end-user agent bridge and WebMCP (`document.modelContext`) layer for `effect/ui`.
 
 ## Reference docs
 
 Before editing Effect 4 or Effect UI code in this package, read:
 
 - `node_modules/effect/AGENTS.md`
-- `node_modules/@effect/ui/AGENTS.md`
 
 ## Verification
 

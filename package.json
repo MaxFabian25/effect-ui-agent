@@ -1,7 +1,7 @@
 {
   "name": "effect-ui-agent",
   "version": "0.1.0",
-  "description": "Production end-user agent bridge and WebMCP layer for @effect/ui",
+  "description": "Production end-user agent bridge and WebMCP layer for effect/ui",
   "license": "MIT",
   "type": "module",
   "packageManager": "bun@1.4.5",
@@ -55,17 +55,14 @@
     "verify": "bun run check && bun run format:check && bun run build && bun test && bun run doctor && bun run verify:faults"
   },
   "peerDependencies": {
-    "@effect/ui": "*",
-    "effect": "^4.1.4"
+    "effect": "^4.2.0"
   },
   "devDependencies": {
     "@effect/tsgo": "0.74.1",
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@d795fa2",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@d795fa2",
     "@oxlint/plugins": "1.95.0",
     "@types/bun": "1.4.5",
-    "effect": "4.1.7",
-    "effect-config": "github:MaxFabian25/effect-config#57fb96738dd4f69e1af16ba50b52413ab3dea926",
+    "effect": "4.2.0",
+    "effect-config": "github:MaxFabian25/effect-config#bf2df01ddf43399bbd7b1315ff6425e6f3b276b9",
     "happy-dom": "21.0.4",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2009",

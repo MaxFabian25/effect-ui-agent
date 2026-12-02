@@ -1,6 +1,6 @@
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { Button, Field, Input, Select, Switch } from "@effect/ui-kit";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Button, Field, Input, Select, Switch } from "effect/ui/kit";
 import { Redacted, Schema } from "effect";
 import * as AgentBridge from "../../src/index.ts";
 
