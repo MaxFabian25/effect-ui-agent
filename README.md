@@ -11,6 +11,12 @@ A production end-user agent bridge and WebMCP layer for `effect/ui`.
 - **Write-only secrets with `Schema.Redacted`.** Actions that accept secrets use `Schema.RedactedFromValue(Schema.String)` and `secret: true`. `AgentBridge` recursively scrubs any `Redacted` value in `snapshot()` and redacts secret arguments in its audit log.
 - **Live-Model confirmation gates.** `confirm: (model, args) => string` computes confirmation text from the current Model. Confirmed actions fail closed when no `allow` callback is supplied and abort cleanly when the user declines.
 - **Pre-dispatch argument checks.** Optional `check: (model, args) => string | undefined` validates decoded arguments against the live Model immediately before dispatch (and again after a pending `allow` approval, alongside visibility, `enabled`, label, and confirmation text). Returning a refusal string stops the batch, records the failure in the audit log, and preserves the count of earlier completed steps. Refusal strings are returned to the caller and recorded in the audit log, so return safe public text without secrets.
+- **Keep refusals independent of secret state.** For `secret: true` actions, keep
+  `enabled(model)`, the outcome and refusal text of `check(model, args)`, component
+  labels, and `confirm` prompts independent of the current hidden value, including
+  which disabled options are selected in a secret group. Base refusals on public
+  conditions, such as a read-only workspace. A change in whether or how an action
+  is refused can reveal secret state even when its arguments are redacted.
 - **Agent source awareness.** Actions pass `{ source: "agent" }` into `toMessage` so `update` can distinguish and refuse agent edits under workspace policy while human interactions still work.
 - **Coexistence with `@effect/ui-devtools`.** `layer()` chains onto any upstream `MessageLog.MessageLog` (via `MessageLog.fanoutAll`) and `BrowserHost.Controllables`, so both `AgentBridge` and `DevTools.layer()` receive every mounted root and log entry.
 - **Scoped WebMCP registration.** `registerWebMcp(document.modelContext, { prefix, allow })` registers `snapshot`, `query`, and `act` tools and aborts every registration when the Effect `Scope` closes.
@@ -94,6 +100,27 @@ if ("modelContext" in document && document.modelContext) {
     });
 }
 ```
+
+## Act on controls in closed containers
+
+Keep the target mounted and return `true` from `hidden(model)` while its
+container is closed. Register both contracts. Set `revealedBy` on the target
+contract using the container's exact `ref` or unique label. For an accordion in
+the Security tab:
+
+```ts
+const revealedBy: AgentBridge.AgentRevealSpec = {
+  container: "Settings Tabs",
+  action: "select",
+  args: { tab: "security" },
+};
+```
+
+By default, `snapshot()` and `query()` list the target with `hidden: true` and
+`state: {}`. Use its `ref` in `act({ steps: [{ ref, action: "expand" }] })`. The
+bridge selects the tab, then runs `expand` once the accordion is visible. Both
+actions go through the usual checks and any required confirmation. See the
+[nested auto-reveal test](tests/AutoReveal.test.ts).
 
 ## Find rows in one visible list
 
