@@ -1,7 +1,7 @@
-import type { Component } from "@effect/ui";
-import { MessageLog } from "@effect/ui";
-import { BrowserHost } from "@effect/ui/html";
-import { TestHost } from "@effect/ui/testing";
+import type { Component } from "effect/ui";
+import { MessageLog } from "effect/ui";
+import { BrowserHost } from "effect/ui/html";
+import { TestHost } from "effect/ui/testing";
 import type { Scope } from "effect";
 import {
   Cause,

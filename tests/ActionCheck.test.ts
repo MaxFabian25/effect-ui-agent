@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { HtmlPlay } from "@effect/ui/html/testing";
-import { TestHost } from "@effect/ui/testing";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlPlay } from "effect/ui/html/testing";
+import { TestHost } from "effect/ui/testing";
 import type { Redacted } from "effect";
 import { Effect, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
