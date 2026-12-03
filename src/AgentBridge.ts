@@ -1568,7 +1568,7 @@ export const make = (options: {
         name: `${prefix}act`,
         description:
           "Run one or more typed actions on controls in order (automatically revealing hidden controls inside closed containers via their revealedBy action) and return every visible control's updated safe state. " +
-          "Batch independent and sequential steps into one steps array — earlier steps take effect before later steps run, " +
+          "Batch independent and sequential steps into one steps array — the bridge dispatches each step in order before the next step runs, " +
           "so multi-step flows (such as editing fields inside closed tabs or accordions, requesting and confirming an in-app step, and saving) can run in a single call once you know the target refs and IDs. " +
           `completed counts steps accepted and dispatched by the bridge; inspect the returned state to verify a write instead of calling ${prefix}snapshot again. Destructive actions with a confirm gate require human approval.`,
         inputSchema: {

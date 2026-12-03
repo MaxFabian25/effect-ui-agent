@@ -501,6 +501,22 @@ describe("Native Effect UI AgentBridge", () => {
           );
           expect(play.root.model()?.showingRecoveryCodes).toBe(true);
 
+          const hiddenPublicFail = yield* bridge.act({
+            steps: [
+              {
+                ref: "Secret settings",
+                action: "setPublicName",
+                args: { name: "bad" },
+              },
+            ],
+          });
+          expect(hiddenPublicFail.ok).toBe(false);
+          expect(hiddenPublicFail.revealed).toBeUndefined();
+          expect(hiddenPublicFail.error?.message).toContain(
+            "CANARY_PUBLIC_DETAIL",
+          );
+          expect(play.root.model()?.showingRecoveryCodes).toBe(true);
+
           const audit = bridge.audit();
           expect(JSON.stringify(audit)).not.toContain("CANARY_VISIBLE_SECRET");
           expect(JSON.stringify(audit)).not.toContain("CANARY_HIDDEN_SECRET");
@@ -511,6 +527,12 @@ describe("Native Effect UI AgentBridge", () => {
             ok: false,
             error: 'Invalid args for "setCustomSecret"',
           });
+          expect(audit[1]).toMatchObject({
+            action: "setPublicName",
+            secret: false,
+            ok: false,
+          });
+          expect(audit[1]?.error).toContain("CANARY_PUBLIC_DETAIL");
           expect(audit[2]).toMatchObject({
             action: "setHiddenSecret",
             secret: true,
@@ -518,6 +540,12 @@ describe("Native Effect UI AgentBridge", () => {
             ok: false,
             error: 'Invalid args for "setHiddenSecret"',
           });
+          expect(audit[3]).toMatchObject({
+            action: "setPublicName",
+            secret: false,
+            ok: false,
+          });
+          expect(audit[3]?.error).toContain("CANARY_PUBLIC_DETAIL");
         }).pipe(
           Effect.provide(
             Layer.mergeAll(
