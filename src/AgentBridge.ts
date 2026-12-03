@@ -792,6 +792,15 @@ export const make = (options: {
         error: { step, message },
       });
 
+      const decodeFailureReason = (
+        actionName: string,
+        secret: boolean,
+        failure: unknown,
+      ): string =>
+        secret
+          ? `Invalid args for "${actionName}"`
+          : `Invalid args for "${actionName}": ${String(failure)}`;
+
       const preValidateHiddenAction = (
         target: HiddenRevealEntry,
         actionName: string,
@@ -813,7 +822,11 @@ export const make = (options: {
           ).pipe(Effect.result);
 
           if (Result.isFailure(decoded)) {
-            const reason = `Invalid args for "${actionName}": ${String(decoded.failure)}`;
+            const reason = decodeFailureReason(
+              actionName,
+              actionSpec.secret === true,
+              decoded.failure,
+            );
             auditLog.push({
               ref: tracked.path,
               label,
@@ -939,7 +952,11 @@ export const make = (options: {
           ).pipe(Effect.result);
 
           if (Result.isFailure(decoded)) {
-            const reason = `Invalid args for "${actionName}": ${String(decoded.failure)}`;
+            const reason = decodeFailureReason(
+              actionName,
+              actionSpec.secret === true,
+              decoded.failure,
+            );
             auditLog.push({
               ref: tracked.path,
               label,
@@ -1553,7 +1570,7 @@ export const make = (options: {
           "Run one or more typed actions on controls in order (automatically revealing hidden controls inside closed containers via their revealedBy action) and return every visible control's updated safe state. " +
           "Batch independent and sequential steps into one steps array — earlier steps take effect before later steps run, " +
           "so multi-step flows (such as editing fields inside closed tabs or accordions, requesting and confirming an in-app step, and saving) can run in a single call once you know the target refs and IDs. " +
-          `Inspect the returned state directly instead of calling ${prefix}snapshot again. Destructive actions with a confirm gate require human approval.`,
+          `completed counts steps accepted and dispatched by the bridge; inspect the returned state to verify a write instead of calling ${prefix}snapshot again. Destructive actions with a confirm gate require human approval.`,
         inputSchema: {
           type: "object",
           properties: {
