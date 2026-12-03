@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
-import { Effect, Layer, Redacted } from "effect";
+import { Effect, Layer, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import * as AgentBridge from "../src/index.ts";
 import {
@@ -442,4 +442,181 @@ describe("Native Effect UI AgentBridge", () => {
     // Scope closed => every registered WebMCP tool aborted cleanly
     expect(registered.every((r) => r.signal?.aborted === true)).toBe(true);
   });
+
+  test("secret actions return a fixed decode error without forwarding schema details in visible and hidden paths", () =>
+    run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(ProjectSettings, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+
+          const secretFail = yield* bridge.act({
+            steps: [
+              {
+                ref: "Secret settings",
+                action: "setCustomSecret",
+                args: { token: "bad" },
+              },
+            ],
+          });
+          expect(secretFail.ok).toBe(false);
+          expect(secretFail.error?.message).toBe(
+            'Invalid args for "setCustomSecret"',
+          );
+          expect(secretFail.error?.message).not.toContain(
+            "CANARY_VISIBLE_SECRET",
+          );
+
+          const publicFail = yield* bridge.act({
+            steps: [
+              {
+                ref: "Secret settings",
+                action: "setPublicName",
+                args: { name: "bad" },
+              },
+            ],
+          });
+          expect(publicFail.ok).toBe(false);
+          expect(publicFail.error?.message).toContain("CANARY_PUBLIC_DETAIL");
+
+          play.root.send(SettingsMessage.ToggledRecoveryCodes());
+          yield* TestHost.settle;
+          const hiddenFail = yield* bridge.act({
+            steps: [
+              {
+                ref: "Secret settings",
+                action: "setHiddenSecret",
+                args: { token: "bad" },
+              },
+            ],
+          });
+          expect(hiddenFail.ok).toBe(false);
+          expect(hiddenFail.revealed).toBeUndefined();
+          expect(hiddenFail.error?.message).toBe(
+            'Invalid args for "setHiddenSecret"',
+          );
+          expect(hiddenFail.error?.message).not.toContain(
+            "CANARY_HIDDEN_SECRET",
+          );
+          expect(play.root.model()?.showingRecoveryCodes).toBe(true);
+
+          const hiddenPublicFail = yield* bridge.act({
+            steps: [
+              {
+                ref: "Secret settings",
+                action: "setPublicName",
+                args: { name: "bad" },
+              },
+            ],
+          });
+          expect(hiddenPublicFail.ok).toBe(false);
+          expect(hiddenPublicFail.revealed).toBeUndefined();
+          expect(hiddenPublicFail.error?.message).toContain(
+            "CANARY_PUBLIC_DETAIL",
+          );
+          expect(play.root.model()?.showingRecoveryCodes).toBe(true);
+
+          const audit = bridge.audit();
+          expect(JSON.stringify(audit)).not.toContain("CANARY_VISIBLE_SECRET");
+          expect(JSON.stringify(audit)).not.toContain("CANARY_HIDDEN_SECRET");
+          expect(audit[0]).toMatchObject({
+            action: "setCustomSecret",
+            secret: true,
+            args: "[Redacted]",
+            ok: false,
+            error: 'Invalid args for "setCustomSecret"',
+          });
+          expect(audit[1]).toMatchObject({
+            action: "setPublicName",
+            secret: false,
+            ok: false,
+          });
+          expect(audit[1]?.error).toContain("CANARY_PUBLIC_DETAIL");
+          expect(audit[2]).toMatchObject({
+            action: "setHiddenSecret",
+            secret: true,
+            args: "[Redacted]",
+            ok: false,
+            error: 'Invalid args for "setHiddenSecret"',
+          });
+          expect(audit[3]).toMatchObject({
+            action: "setPublicName",
+            secret: false,
+            ok: false,
+          });
+          expect(audit[3]?.error).toContain("CANARY_PUBLIC_DETAIL");
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              AgentBridge.layer({
+                contracts: [
+                  AgentBridge.expose(ProjectSettings, {
+                    label: "Secret settings",
+                    hidden: (model) => model.showingRecoveryCodes,
+                    revealedBy: {
+                      container: "Secret settings",
+                      action: "setPublicName",
+                    },
+                    state: () => ({}),
+                    actions: {
+                      setCustomSecret: {
+                        description: "Update secret token",
+                        secret: true,
+                        args: Schema.Struct({
+                          token: Schema.RedactedFromValue(
+                            Schema.String.check(
+                              Schema.isMinLength(12, {
+                                message: "CANARY_VISIBLE_SECRET",
+                              }),
+                            ),
+                          ),
+                        }),
+                        toMessage: ({ token }, { source }) =>
+                          SettingsMessage.UpdatedApiKey({
+                            apiKey: token,
+                            source,
+                          }),
+                      },
+                      setHiddenSecret: {
+                        description: "Update hidden secret token",
+                        secret: true,
+                        args: Schema.Struct({
+                          token: Schema.RedactedFromValue(
+                            Schema.String.check(
+                              Schema.isMinLength(12, {
+                                message: "CANARY_HIDDEN_SECRET",
+                              }),
+                            ),
+                          ),
+                        }),
+                        toMessage: ({ token }, { source }) =>
+                          SettingsMessage.UpdatedApiKey({
+                            apiKey: token,
+                            source,
+                          }),
+                      },
+                      setPublicName: {
+                        description: "Update public name",
+                        args: Schema.Struct({
+                          name: Schema.String.check(
+                            Schema.isMinLength(12, {
+                              message: "CANARY_PUBLIC_DETAIL",
+                            }),
+                          ),
+                        }),
+                        toMessage: ({ name }, { source }) =>
+                          SettingsMessage.UpdatedName({ name, source }),
+                      },
+                    },
+                  }),
+                ],
+              }),
+              TestHost.layer(),
+              TestClock.layer(),
+            ),
+          ),
+        ),
+      ),
+    ));
 });
