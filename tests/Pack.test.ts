@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Schema } from "effect";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkTarball } from "../scripts/check-tarball.js";
-import { publishedManifest } from "../scripts/pack.js";
+import { packTarball, publishedManifest } from "../scripts/pack.js";
 
 const ROOT = resolve(import.meta.dir, "..");
 const repoManifest = Schema.decodeUnknownSync(
@@ -80,6 +81,20 @@ describe("published manifest", () => {
       repoManifest["peerDependencies"],
     );
     expect(published["version"]).toBe(repoManifest["version"]);
+  });
+
+  it("preserves unrelated archives in the output directory when packing", () => {
+    withTmp((dir) => {
+      const unrelatedPath = join(dir, "unrelated-1.0.0.tgz");
+      const sentinel = Buffer.from("unrelated-archive-bytes\n");
+      writeFileSync(unrelatedPath, sentinel);
+      const tarball = packTarball({
+        outDir: dir,
+        build: !existsSync(join(ROOT, "dist/index.js")),
+      });
+      expect(readFileSync(unrelatedPath)).toEqual(sentinel);
+      expect(checkTarball(tarball)).toEqual([]);
+    });
   });
 });
 

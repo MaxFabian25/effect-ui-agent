@@ -15,7 +15,6 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -94,11 +93,8 @@ export const packTarball = (options: {
       join(stage, "package.json"),
       `${JSON.stringify(publishedManifest(pkg), null, 2)}\n`,
     );
-    mkdirSync(options.outDir, { recursive: true });
-    // Keep one tarball per folder, so `artifacts/*.tgz` names the fresh one.
-    for (const old of readdirSync(options.outDir)) {
-      if (old.endsWith(".tgz")) rmSync(join(options.outDir, old));
-    }
+    const packOut = join(stage, ".pack-out");
+    mkdirSync(packOut, { recursive: true });
     const name = run(
       [
         "bun",
@@ -107,11 +103,16 @@ export const packTarball = (options: {
         "--ignore-scripts",
         "--quiet",
         "--destination",
-        options.outDir,
+        packOut,
       ],
       stage,
     ).trim();
-    return resolve(options.outDir, name.split("/").pop() ?? name);
+    const filename = name.split("/").pop() ?? name;
+    mkdirSync(options.outDir, { recursive: true });
+    const destination = resolve(options.outDir, filename);
+    // Replace only this archive after packing succeeds; leave other files untouched.
+    cpSync(join(packOut, filename), destination, { force: true });
+    return destination;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

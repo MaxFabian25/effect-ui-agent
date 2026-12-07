@@ -50,8 +50,9 @@ jobs:
       - name: Pack the tarball
         id: pack
         run: |
-          bun run pack --skip-build
-          tarball="$(basename "$(ls artifacts/*.tgz)")"
+          out="$(bun run pack --skip-build)"
+          printf '%s\n' "$out"
+          tarball="$(basename "$(printf '%s\n' "$out" | head -n 1)")"
           (cd artifacts && sha256sum "$tarball" > "$tarball.sha256")
           echo "SHA-256: $(cat "artifacts/$tarball.sha256")"
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"

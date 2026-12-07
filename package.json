@@ -55,7 +55,7 @@
     "doctor": "effect-doctor --strict .",
     "verify:faults": "bun scripts/verify-faults.ts",
     "test": "bun test",
-    "verify": "bun run check && bun run format:check && bun run build && bun test && bun run pack --skip-build && bun run check:tarball artifacts/*.tgz && bun run check:consumer --tarball artifacts/*.tgz && bun run doctor && bun run verify:faults"
+    "verify": "bun run check && bun run format:check && bun run build && bun test && out=$(bun run pack --skip-build) && t=$(printf '%s\\n' \"$out\" | head -n 1) && bun run check:tarball \"$t\" && bun run check:consumer --tarball \"$t\" && bun run doctor && bun run verify:faults"
   },
   "peerDependencies": {
     "effect": "^4.2.0"
