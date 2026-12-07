@@ -45,18 +45,20 @@ const effectVersion = Schema.decodeUnknownSync(
 /** The tarball passed as `--tarball <path>`, or a fresh pack of `dist/`. */
 const resolveTarball = (): string => {
   const args = process.argv.slice(2);
-  const idx = args.indexOf("--tarball");
-  if (idx !== -1) {
-    const given = args[idx + 1];
-    if (given === undefined) throw new Error("--tarball needs a path");
-    return resolve(given);
+  if (args.length === 0) {
+    if (!existsSync(resolve(ROOT, "dist/index.js"))) {
+      throw new Error(
+        "dist/ is missing. Run 'bun run build' before check:consumer.",
+      );
+    }
+    return packTarball({ outDir: join(tmpBase, "pack"), build: false });
   }
-  if (!existsSync(resolve(ROOT, "dist/index.js"))) {
-    throw new Error(
-      "dist/ is missing. Run 'bun run build' before check:consumer.",
-    );
+  if (args.length === 2 && args[0] === "--tarball" && args[1] !== undefined) {
+    return resolve(args[1]);
   }
-  return packTarball({ outDir: join(tmpBase, "pack"), build: false });
+  throw new Error(
+    `Usage: bun scripts/check-consumer.ts [--tarball <path>] (got ${args.length} args)`,
+  );
 };
 
 try {

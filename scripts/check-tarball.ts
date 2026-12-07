@@ -70,8 +70,9 @@ export const checkTarball = (tarball: string): ReadonlyArray<string> => {
 };
 
 if (import.meta.main) {
-  const tarball = process.argv[2];
-  if (tarball === undefined) {
+  const args = process.argv.slice(2);
+  const tarball = args[0];
+  if (tarball === undefined || args.length !== 1) {
     console.error("Usage: bun scripts/check-tarball.ts <tarball>");
     process.exit(2);
   }
