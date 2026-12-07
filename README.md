@@ -186,10 +186,25 @@ For multi-level component trees with nested child dispatch, mount with `BrowserH
 
 ```sh
 bun install
-bun run check
-bun run build
-bun test
+bun run verify
 ```
+
+## Releasing
+
+`bun run pack` stages `files` with `publishConfig.exports` rewritten onto the top-level manifest (dropping `publishConfig`, `scripts`, `devDependencies`, and `packageManager`), packs a single `.tgz` into `artifacts/`, and prints its SHA-256. Pushing a `v<version>` tag (or running `.github/workflows/release.yml` via manual dispatch) runs `bun run verify`, verifies the tag matches `package.json`, packs and checks the tarball, installs it into a fresh consumer project, and uploads the `.tgz` and `.sha256` artifact.
+
+### First release (hand-staged with 2FA)
+
+1. Bump `package.json` if needed, merge to `main`, and push the matching `v<version>` tag.
+2. Download the `npm-tarball` artifact from the `Release` workflow run and confirm its checksum with `sha256sum --check effect-ui-agent-<version>.tgz.sha256`.
+3. Stage the checked tarball on npm with Node `22.14.0+` and npm `11.15.0+`: `npm stage publish ./effect-ui-agent-<version>.tgz --access public`.
+4. Review the staged package and approve it with 2FA using `npm stage approve <stage-id>`.
+
+### Subsequent releases (trusted publishing from CI)
+
+1. In npm package settings, add a GitHub Actions trusted publisher for `MaxFabian25/effect-ui-agent` with workflow `release.yml` restricted to staged publishing (`npm stage publish`).
+2. Set the repository variable `NPM_TRUSTED_PUBLISHER` to `true` and push the next `v<version>` tag within two days (npm expires an unused trusted-publisher configuration after two days).
+3. Approve each CI-staged release with 2FA, and enable "Require two-factor authentication and disallow tokens" on npm.
 
 ## License
 

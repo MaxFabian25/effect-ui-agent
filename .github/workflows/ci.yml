@@ -13,4 +13,4 @@ jobs:
     uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@bf709959e5a4b01860837d3c9d53d8739780ae05
     with:
       run-faults: true
-      test-command: "bun run build && bun test"
+      test-command: "bun run build && bun test && out=$(bun run pack --skip-build) && t=$(printf '%s\\n' \"$out\" | head -n 1) && bun run check:tarball \"$t\" && bun run check:consumer --tarball \"$t\""
