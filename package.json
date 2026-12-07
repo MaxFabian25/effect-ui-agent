@@ -49,10 +49,13 @@
     "format:check": "bun fmt --check",
     "check": "bun run typecheck && bun run lint",
     "build": "tsc -p tsconfig.build.json",
+    "pack": "bun scripts/pack.ts",
+    "check:tarball": "bun scripts/check-tarball.ts",
+    "check:consumer": "bun scripts/check-consumer.ts",
     "doctor": "effect-doctor --strict .",
     "verify:faults": "bun scripts/verify-faults.ts",
     "test": "bun test",
-    "verify": "bun run check && bun run format:check && bun run build && bun test && bun run doctor && bun run verify:faults"
+    "verify": "bun run check && bun run format:check && bun run build && bun test && bun run pack --skip-build && bun run check:tarball artifacts/*.tgz && bun run check:consumer --tarball artifacts/*.tgz && bun run doctor && bun run verify:faults"
   },
   "peerDependencies": {
     "effect": "^4.2.0"
