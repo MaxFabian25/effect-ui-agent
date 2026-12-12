@@ -10,6 +10,8 @@ Before editing Effect 4 or Effect UI code in this package, read:
 
 ## Verification
 
-Use Bun 1.4.5 for development and verification. Run `bun run verify` for the full local check or see `package.json` for individual steps.
+Use Bun 1.4.5 for development and verification. From an installed package, use `repository.url` in `package.json` to find the source at the matching version. Run `bun run verify` there. Its `package.json` lists the steps and arguments under `scripts.verify`.
 
-For release staging, follow the `stage` job in `.github/workflows/release.yml`. It uses Node and npm for staged publishing and provenance.
+To check a specific archive, pass the path on the first line of `bun run pack` to both `bun run check:tarball "<path>"` and `bun run check:consumer --tarball "<path>"`. Without `--tarball`, the consumer check repacks local `dist/`.
+
+For releases, see [Releasing](README.md#releasing) and the source workflow's `stage` job in `.github/workflows/release.yml`. It uses Node and npm because Bun 1.4.5 lacks staged publishing and provenance.
