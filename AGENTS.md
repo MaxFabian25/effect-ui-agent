@@ -10,4 +10,6 @@ Before editing Effect 4 or Effect UI code in this package, read:
 
 ## Verification
 
-Run commands with Bun (`bun@1.4.5`). `bun run verify` runs every check in order. Each step is its own script in `package.json`.
+Use Bun 1.4.5 for development and verification. Run `bun run verify` for the full local check or see `package.json` for individual steps.
+
+For release staging, follow the `stage` job in `.github/workflows/release.yml`. It uses Node and npm for staged publishing and provenance.
