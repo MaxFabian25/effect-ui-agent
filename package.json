@@ -61,13 +61,13 @@
     "effect": "^4.2.0"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.74.3",
-    "@oxlint/plugins": "1.96.0",
+    "@effect/tsgo": "0.77.1",
+    "@oxlint/plugins": "1.97.0",
     "@types/bun": "1.4.5",
-    "effect": "4.2.0",
-    "effect-config": "github:MaxFabian25/effect-config#bf709959e5a4b01860837d3c9d53d8739780ae05",
+    "effect": "4.2.1",
+    "effect-config": "github:MaxFabian25/effect-config#4fa583a68d04f19943355a240c7b36c0e1a01e0a",
     "happy-dom": "21.0.4",
-    "oxlint": "1.96.0",
+    "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   }
