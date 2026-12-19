@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import { MessageLog, UiSchema } from "effect/ui";
 import { BrowserHost, Html } from "effect/ui/html";
 import { Effect, Layer, Predicate, Schema } from "effect";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it } from "vite-plus/test";
 import { Schema } from "effect";
 import {
   existsSync,
@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { checkTarball } from "../scripts/check-tarball.js";
 import { packTarball, publishedManifest } from "../scripts/pack.js";
 
-const ROOT = resolve(import.meta.dir, "..");
+const ROOT = resolve(import.meta.dirname, "..");
 const repoManifest = Schema.decodeUnknownSync(
   Schema.Record(Schema.String, Schema.Unknown),
   { onExcessProperty: "error" },
@@ -70,6 +70,7 @@ describe("published manifest", () => {
       "publishConfig",
       "scripts",
       "devDependencies",
+      "overrides",
       "packageManager",
     ]) {
       expect({ field, value: published[field] }).toEqual({

@@ -54,8 +54,8 @@
     "check:consumer": "bun scripts/check-consumer.ts",
     "doctor": "effect-doctor --strict .",
     "verify:faults": "bun scripts/verify-faults.ts",
-    "test": "bun test",
-    "verify": "bun run check && bun run format:check && bun run build && bun test && out=$(bun run pack --skip-build) && t=$(printf '%s\\n' \"$out\" | head -n 1) && bun run check:tarball \"$t\" && bun run check:consumer --tarball \"$t\" && bun run doctor && bun run verify:faults"
+    "test": "bun --no-env-file --bun vp test run",
+    "verify": "bun run check && bun run format:check && bun run build && bun run test && out=$(bun run pack --skip-build) && t=$(printf '%s\\n' \"$out\" | head -n 1) && bun run check:tarball \"$t\" && bun run check:consumer --tarball \"$t\" && bun run doctor && bun run verify:faults"
   },
   "peerDependencies": {
     "effect": "^4.2.0"
@@ -69,6 +69,13 @@
     "happy-dom": "21.0.4",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vite-plus": "1.11.1"
+  },
+  "overrides": {
+    "@oxlint/plugins": "1.97.0",
+    "oxlint": "1.97.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vitest": "5.1.2"
   }
 }

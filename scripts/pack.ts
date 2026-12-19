@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Schema } from "effect";
 
-const ROOT = resolve(import.meta.dir, "..");
+const ROOT = resolve(import.meta.dirname, "..");
 
 const ManifestSchema = Schema.Record(Schema.String, Schema.Unknown);
 type Manifest = typeof ManifestSchema.Type;
@@ -40,6 +40,7 @@ const DROPPED_FIELDS = [
   "publishConfig",
   "scripts",
   "devDependencies",
+  "overrides",
   "packageManager",
 ] as const;
 

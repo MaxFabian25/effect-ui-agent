@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { Console, Effect, Schema } from "effect";
 
-const ROOT = path.resolve(import.meta.dir, "..");
+const ROOT = path.resolve(import.meta.dirname, "..");
 const EFFECT_TSGO_BIN = path.join(ROOT, "node_modules", ".bin", "effect-tsgo");
 
 class FaultCheckError extends Schema.TaggedError<

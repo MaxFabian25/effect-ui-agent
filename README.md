@@ -191,7 +191,7 @@ bun run verify
 
 ## Releasing
 
-`bun run pack` stages `files` with `publishConfig.exports` rewritten onto the top-level manifest (dropping `publishConfig`, `scripts`, `devDependencies`, and `packageManager`), packs a single `.tgz` into `artifacts/`, and prints its SHA-256. Pushing a `v<version>` tag (or running `.github/workflows/release.yml` via manual dispatch) runs `bun run verify`, verifies the tag matches `package.json`, packs and checks the tarball, installs it into a fresh consumer project, and uploads the `.tgz` and `.sha256` artifact.
+`bun run pack` stages `files` with `publishConfig.exports` rewritten onto the top-level manifest (dropping `publishConfig`, `scripts`, `devDependencies`, `overrides`, and `packageManager`), packs a single `.tgz` into `artifacts/`, and prints its SHA-256. Pushing a `v<version>` tag (or running `.github/workflows/release.yml` via manual dispatch) runs `bun run verify`, verifies the tag matches `package.json`, packs and checks the tarball, installs it into a fresh consumer project, and uploads the `.tgz` and `.sha256` artifact.
 
 ### First release (hand-staged with 2FA)
 
