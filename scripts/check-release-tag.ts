@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Schema } from "effect";
 
-const ROOT = resolve(import.meta.dir, "..");
+const ROOT = resolve(import.meta.dirname, "..");
 
 /** An error message when `tag` is not `v<version>`, otherwise undefined. */
 export const releaseTagProblem = (

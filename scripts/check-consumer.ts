@@ -15,7 +15,7 @@ import { Schema } from "effect";
 import { checkTarball } from "./check-tarball.js";
 import { packTarball } from "./pack.js";
 
-const ROOT = resolve(import.meta.dir, "..");
+const ROOT = resolve(import.meta.dirname, "..");
 const PackageJsonSchema = Schema.Record(Schema.String, Schema.Unknown);
 const tmpBase = mkdtempSync(join(tmpdir(), "effect-ui-agent-consumer-"));
 

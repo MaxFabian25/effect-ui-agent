@@ -1,10 +1,10 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it } from "vite-plus/test";
 import { Schema } from "effect";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { releaseTagProblem } from "../scripts/check-release-tag.js";
 
-const ROOT = resolve(import.meta.dir, "..");
+const ROOT = resolve(import.meta.dirname, "..");
 
 const Step = Schema.Struct({
   name: Schema.optional(Schema.String),
