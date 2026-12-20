@@ -148,12 +148,13 @@ const provideQueue = <A, E, R>(
     E,
     R | AgentBridge.AgentBridgeService | TestHost.TestHost | TestClock.TestClock
   >,
+  logSize?: number,
 ) =>
   Effect.scoped(effect).pipe(
     Effect.provide(
       Layer.mergeAll(
         AgentBridge.layer({ contracts: [QueueContract] }),
-        TestHost.layer(),
+        TestHost.layer({ logSize }),
         TestClock.layer(),
       ),
     ),
@@ -195,6 +196,45 @@ describe("AgentActionSpec.verify", () => {
             },
           ]);
         }),
+      ),
+    ));
+
+  test("checks the live selection after updates fall out of the test log", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(QueueWidget, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+          const first = yield* bridge.act({ steps: [select("live")] });
+          expect(first.completed).toBe(1);
+
+          play.root.send(QueueMsg.Opened({ id: "gone" }));
+          play.root.send(QueueMsg.Deleted({ id: "live" }));
+          yield* TestHost.settle;
+          yield* HtmlPlay.make(QueueWidget, {});
+          expect(play.root.log()).toHaveLength(0);
+          expect(bridge.snapshot()[0]?.state).toMatchObject({
+            selectedId: "gone",
+            deletedIds: ["live"],
+          });
+
+          const result = yield* bridge.act({
+            steps: [select("gone"), select("live"), select("gone")],
+          });
+          expect(result).toMatchObject({
+            ok: false,
+            completed: 1,
+            error: { step: 1 },
+            state: [{ state: { selectedId: "gone", deletedIds: ["live"] } }],
+          });
+          expect(bridge.audit().map(({ ok }) => ok)).toEqual([
+            true,
+            true,
+            false,
+          ]);
+        }),
+        2,
       ),
     ));
 
@@ -257,6 +297,28 @@ describe("AgentActionSpec.verify", () => {
         ),
       ),
   );
+
+  test("ignores a closed queue even when its unmount has left the log", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const scope = yield* Scope.fork(yield* Scope.Scope);
+          const old = yield* HtmlPlay.make(QueueWidget, {}).pipe(
+            Scope.provide(scope),
+          );
+          yield* AgentBridge.attachTestRoot(bridge, old.root);
+          yield* Scope.close(scope, Exit.void);
+          const current = yield* HtmlPlay.make(QueueWidget, {});
+          yield* AgentBridge.attachTestRoot(bridge, current.root);
+          expect(old.root.log()).toHaveLength(0);
+          const result = yield* bridge.act({ steps: [select("live")] });
+          expect(result.completed).toBe(1);
+          expect(current.root.model()?.selectedId).toBe("live");
+        }),
+        2,
+      ),
+    ));
 
   test("only live roots compete for the same ref after a queue reopens", () =>
     run(

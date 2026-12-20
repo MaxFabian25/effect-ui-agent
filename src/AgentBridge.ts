@@ -219,10 +219,16 @@ export interface ModelContext {
   ) => unknown;
 }
 
-const ownsTestLog = Symbol("ownsTestLog");
+const testRoot = Symbol("testRoot");
+type TestRoot = TestHost.Root<unknown, never, unknown>;
+
+interface TestSource {
+  readonly root: TestRoot;
+  lastSeq: number;
+}
 
 export interface Dispatcher {
-  readonly [ownsTestLog]?: true;
+  readonly [testRoot]?: TestRoot;
   readonly session?: string | undefined;
   readonly dispatch: (
     instance: number,
@@ -430,6 +436,7 @@ export const make = (options: {
   const instances = new Map<string, TrackedInstance>();
   const controllables = new Set<BrowserHost.Controllable>();
   const dispatchers = new Set<Dispatcher>();
+  const testSources = new Map<string, TestSource>();
   const auditLog: Array<AuditEntry> = [];
 
   const messageLog: MessageLog.MessageLog = {
@@ -468,9 +475,30 @@ export const make = (options: {
     },
   };
 
+  const syncTestLog = (source: TestSource) => {
+    for (const entry of source.root.log()) {
+      if (entry.seq <= source.lastSeq) continue;
+      source.lastSeq = entry.seq;
+      messageLog.record(entry);
+    }
+  };
+
   const syncAll = () => {
     for (const dispatcher of dispatchers) {
       dispatcher.sync?.();
+    }
+    if (testSources.size === 0) return;
+    for (const source of testSources.values()) syncTestLog(source);
+    // TestHost shares a bounded log across roots. Even the last update or
+    // unmount can have fallen out of it by the time the bridge reads it.
+    for (const [key, tracked] of instances) {
+      const root = testSources.get(tracked.session)?.root;
+      if (root === undefined) continue;
+      if (root.instance(tracked.instance) === undefined) {
+        instances.delete(key);
+      } else if (tracked.path === root.path) {
+        tracked.model = root.model();
+      }
     }
   };
 
@@ -1661,15 +1689,21 @@ export const make = (options: {
       };
     },
     attachDispatcher: (dispatcher) => {
+      const root = dispatcher[testRoot];
+      if (root !== undefined && !testSources.has(root.session)) {
+        const source = { root, lastSeq: -1 };
+        syncTestLog(source);
+        testSources.set(root.session, source);
+      }
       dispatchers.add(dispatcher);
       return () => {
-        const { session } = dispatcher;
-        if (!dispatchers.delete(dispatcher) || !dispatcher[ownsTestLog]) return;
+        if (!dispatchers.delete(dispatcher) || root === undefined) return;
         for (const active of dispatchers) {
-          if (active[ownsTestLog] && active.session === session) return;
+          if (active[testRoot]?.session === root.session) return;
         }
+        testSources.delete(root.session);
         for (const [key, tracked] of instances) {
-          if (tracked.session === session) instances.delete(key);
+          if (tracked.session === root.session) instances.delete(key);
         }
       };
     },
@@ -1689,30 +1723,17 @@ export const attachTestRoot = <Model, Msg, Events>(
 ): Effect.Effect<void, never, Scope.Scope | TestHost.TestHost> =>
   Effect.gen(function* () {
     const testHost = yield* TestHost.TestHost;
-    let seen = 0;
-    const sync = () => {
-      const entries = root.log();
-      while (seen < entries.length) {
-        const entry = entries[seen++];
-        if (entry !== undefined) {
-          bridge.messageLog.record(entry);
-        }
-      }
-    };
-    sync();
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         bridge.attachDispatcher({
-          [ownsTestLog]: true,
+          [testRoot]: root,
           session: root.session,
-          sync,
           dispatch: (_instance, path, message) => {
             if (path !== root.path) return Effect.succeed(false);
             // SAFETY: Dispatcher receives messages built by the matching component contract's toMessage for root.path.
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TestHost.Root.send is contravariant in Msg while Dispatcher erases message types across heterogeneous contracts
             return Effect.sync(() => root.send(message as Msg)).pipe(
               Effect.andThen(TestHost.settle.pipe(Effect.orDie)),
-              Effect.tap(() => Effect.sync(sync)),
               Effect.provideService(TestHost.TestHost, testHost),
               Effect.as(true),
             );
