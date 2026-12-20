@@ -220,6 +220,7 @@ export interface ModelContext {
 }
 
 export interface Dispatcher {
+  readonly session?: string | undefined;
   readonly dispatch: (
     instance: number,
     path: string,
@@ -228,8 +229,12 @@ export interface Dispatcher {
   readonly sync?: (() => void) | undefined;
 }
 
-interface TrackedInstance {
-  readonly instance: number;
+type InstanceId = Pick<MessageLog.InstanceBase, "session" | "instance">;
+
+const instanceKey = ({ session, instance }: InstanceId) =>
+  `${session}/${instance}`;
+
+interface TrackedInstance extends InstanceId {
   readonly path: string;
   readonly componentRef: unknown;
   readonly component: string;
@@ -419,7 +424,7 @@ export const make = (options: {
     byComponent.set(contract.component, contract);
   }
 
-  const instances = new Map<number, TrackedInstance>();
+  const instances = new Map<string, TrackedInstance>();
   const controllables = new Set<BrowserHost.Controllable>();
   const dispatchers = new Set<Dispatcher>();
   const auditLog: Array<AuditEntry> = [];
@@ -436,7 +441,8 @@ export const make = (options: {
                 .split("/")
                 .pop()
                 ?.replace(/\[.*\]$/, "") || contract.componentName;
-            instances.set(mounted.instance, {
+            instances.set(instanceKey(mounted), {
+              session: mounted.session,
               instance: mounted.instance,
               path: mounted.path,
               componentRef: mounted.component,
@@ -446,13 +452,13 @@ export const make = (options: {
           }
         }),
         Match.tag("Update", (updated) => {
-          const tracked = instances.get(updated.instance);
+          const tracked = instances.get(instanceKey(updated));
           if (tracked !== undefined) {
             tracked.model = updated.model;
           }
         }),
         Match.tag("Unmounted", (unmounted) => {
-          instances.delete(unmounted.instance);
+          instances.delete(instanceKey(unmounted));
         }),
         Match.orElse(() => {}),
       );
@@ -724,8 +730,7 @@ export const make = (options: {
   };
 
   const dispatchTo = (
-    instance: number,
-    path: string,
+    { session, instance, path }: TrackedInstance,
     message: unknown,
   ): Effect.Effect<
     | { readonly ok: true; readonly dispatched: boolean }
@@ -733,6 +738,7 @@ export const make = (options: {
   > =>
     Effect.gen(function* () {
       for (const root of controllables) {
+        if (root.session !== session) continue;
         const exit = yield* Effect.suspend(() => {
           const controlled = root.instance(instance);
           if (controlled === undefined)
@@ -761,6 +767,8 @@ export const make = (options: {
         }
       }
       for (const dispatcher of dispatchers) {
+        if (dispatcher.session !== undefined && dispatcher.session !== session)
+          continue;
         const exit = yield* Effect.suspend(() =>
           dispatcher.dispatch(instance, path, message),
         ).pipe(Effect.exit);
@@ -872,7 +880,9 @@ export const make = (options: {
       const findVisibleTarget = (
         hiddenTarget: HiddenRevealEntry,
       ): VisibleEntry | undefined => {
-        const updatedInstance = instances.get(hiddenTarget.tracked.instance);
+        const updatedInstance = instances.get(
+          instanceKey(hiddenTarget.tracked),
+        );
         if (
           updatedInstance !== undefined &&
           checkHidden(hiddenTarget.contract, updatedInstance.model) ===
@@ -890,6 +900,7 @@ export const make = (options: {
         }
         const remounted = visibleEntries(false).filter(
           (entry) =>
+            entry.tracked.session === hiddenTarget.tracked.session &&
             entry.tracked.instance !== hiddenTarget.tracked.instance &&
             entry.tracked.path === hiddenTarget.tracked.path &&
             entry.tracked.componentRef === hiddenTarget.tracked.componentRef,
@@ -900,11 +911,12 @@ export const make = (options: {
       const findTrackedInstance = (
         hiddenTarget: HiddenRevealEntry,
       ): TrackedInstance | undefined => {
-        const direct = instances.get(hiddenTarget.tracked.instance);
+        const direct = instances.get(instanceKey(hiddenTarget.tracked));
         if (direct !== undefined) return direct;
         const remounted: Array<TrackedInstance> = [];
         for (const tracked of instances.values()) {
           if (
+            tracked.session === hiddenTarget.tracked.session &&
             tracked.path === hiddenTarget.tracked.path &&
             tracked.componentRef === hiddenTarget.tracked.componentRef
           ) {
@@ -1106,7 +1118,7 @@ export const make = (options: {
             confirmed = true;
 
             syncAll();
-            const current = instances.get(tracked.instance);
+            const current = instances.get(instanceKey(tracked));
             let postConfirmFailure: string | undefined;
             if (
               current === undefined ||
@@ -1200,11 +1212,7 @@ export const make = (options: {
           }
           const msg: unknown = msgRes.success;
 
-          const dispatchRes = yield* dispatchTo(
-            tracked.instance,
-            tracked.path,
-            msg,
-          );
+          const dispatchRes = yield* dispatchTo(tracked, msg);
           if (!dispatchRes.ok) {
             return finish(
               `Dispatch failed for action "${actionName}" on "${tracked.path}"`,
@@ -1221,7 +1229,7 @@ export const make = (options: {
             syncAll();
             const verified = Result.try(
               () =>
-                instances.get(tracked.instance) === tracked &&
+                instances.get(instanceKey(tracked)) === tracked &&
                 verify(tracked.model, decoded.success),
             );
             if (Result.getOrUndefined(verified) !== true) {
@@ -1235,7 +1243,7 @@ export const make = (options: {
 
       const resolveVisibleOrReveal = (
         ref: string,
-        visited: ReadonlySet<number>,
+        visited: ReadonlySet<string>,
         depth: number,
         pendingAction: { readonly action: string; readonly rawArgs: unknown },
       ): Effect.Effect<
@@ -1311,7 +1319,8 @@ export const make = (options: {
             hiddenTarget = firstSubHidden;
           }
 
-          if (visited.has(hiddenTarget.tracked.instance)) {
+          const targetKey = instanceKey(hiddenTarget.tracked);
+          if (visited.has(targetKey)) {
             return {
               ok: false as const,
               error: `Reveal cycle detected while attempting to reveal "${hiddenTarget.label}"`,
@@ -1355,7 +1364,7 @@ export const make = (options: {
 
           const initialReveal = hiddenTarget.revealedBy.spec;
           const nextVisited = new Set(visited);
-          nextVisited.add(hiddenTarget.tracked.instance);
+          nextVisited.add(targetKey);
 
           const revealsBefore = reveals.length;
           const containerRes = yield* resolveVisibleOrReveal(
@@ -1684,6 +1693,7 @@ export const attachTestRoot = <Model, Msg, Events>(
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         bridge.attachDispatcher({
+          session: root.session,
           sync,
           dispatch: (_instance, path, message) => {
             if (path !== root.path) return Effect.succeed(false);

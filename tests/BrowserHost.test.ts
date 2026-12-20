@@ -141,6 +141,78 @@ const withHappyDom = async <A>(
 const nextFrame = () => Bun.sleep(25);
 
 describe("BrowserHost.mountEffect + nested children + Controllables chaining", () => {
+  test("a second panel closing cannot verify the required panel's close", async () => {
+    const Message = UiSchema.TaggedEnum({ Close: {} });
+    const Event = UiSchema.TaggedEnum({ Refused: {} });
+    const Panel = Html.component({
+      name: "Panel",
+      props: Schema.Struct({ required: Schema.Boolean }),
+      model: Schema.Struct({ open: Schema.Boolean, refused: Schema.Boolean }),
+      message: Message,
+      events: Event,
+    }).make({
+      init: () => ({ open: true, refused: false }),
+      update: {
+        Close: ($) =>
+          $.props.required
+            ? $.evolve({ refused: true }).emit(Event.Refused())
+            : $.evolve({ open: false }),
+      },
+      view: (h, model) => h.main.children(model.open ? "Open" : "Closed"),
+    });
+    const contract = AgentBridge.expose(Panel, {
+      label: "Panel",
+      state: ({ open }) => ({ open }),
+      actions: {
+        close: {
+          description: "Close this panel",
+          args: Schema.Struct({}),
+          toMessage: () => Message.Close(),
+          verify: (model) => !model.open,
+        },
+      },
+    });
+    await withHappyDom(async () => {
+      const container = () =>
+        document.body.appendChild(document.createElement("div"));
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const bridge = yield* AgentBridge.AgentBridgeService;
+            const other = yield* BrowserHost.mountEffect(
+              Panel,
+              { required: false },
+              container(),
+              { key: "other", head: false },
+            );
+            const required = yield* BrowserHost.mountEffect(
+              Panel,
+              { required: true },
+              container(),
+              { key: "required", onEmit: () => other.send(Message.Close()) },
+            );
+            const result = yield* bridge.act({
+              steps: [{ ref: "/Panel[required]", action: "close" }],
+            });
+            expect(result).toMatchObject({
+              ok: false,
+              completed: 0,
+              error: { step: 0 },
+            });
+            expect(required.model()).toEqual({ open: true, refused: true });
+            expect(other.model()?.open).toBe(false);
+            expect(bridge.audit()).toMatchObject([
+              { ref: "/Panel[required]", ok: false },
+            ]);
+            expect(bridge.query({ text: "/Panel[other]" })).toMatchObject([
+              { state: { open: false } },
+            ]);
+          }).pipe(Effect.provide(AgentBridge.layer({ contracts: [contract] }))),
+        ),
+      );
+    });
+  });
+
   test("WebMCP counts a project already removed but stops when the last project must stay open", async () => {
     await withHappyDom(async () => {
       const container = globalThis.document.createElement("div");
