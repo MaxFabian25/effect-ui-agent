@@ -36,6 +36,7 @@ export interface AgentActionSpec<Model, Msg, Args = any> {
   readonly check?:
     ((model: Model, args: Args) => string | undefined) | undefined;
   readonly toMessage: (args: Args, meta: { readonly source: "agent" }) => Msg;
+  readonly verify?: ((model: Model, args: Args) => boolean) | undefined;
 }
 
 export interface AgentRow {
@@ -1171,6 +1172,19 @@ export const make = (options: {
             }
           }
 
+          const finish = (error?: string) => {
+            auditLog.push({
+              ref: tracked.path,
+              label,
+              action: actionName,
+              secret: actionSpec.secret === true,
+              args: safeArgs,
+              confirmed,
+              ...(error === undefined ? { ok: true } : { ok: false, error }),
+            });
+            return error;
+          };
+
           const msgRes = yield* Effect.try({
             try: (): unknown => {
               const built: unknown = actionSpec.toMessage(decoded.success, {
@@ -1182,18 +1196,7 @@ export const make = (options: {
               new BridgeCallbackError({ message: String(error) }),
           }).pipe(Effect.result);
           if (Result.isFailure(msgRes)) {
-            const reason = `Action "${actionName}" failed to build message`;
-            auditLog.push({
-              ref: tracked.path,
-              label,
-              action: actionName,
-              secret: actionSpec.secret === true,
-              args: safeArgs,
-              confirmed,
-              ok: false,
-              error: reason,
-            });
-            return reason;
+            return finish(`Action "${actionName}" failed to build message`);
           }
           const msg: unknown = msgRes.success;
 
@@ -1203,44 +1206,31 @@ export const make = (options: {
             msg,
           );
           if (!dispatchRes.ok) {
-            const reason = `Dispatch failed for action "${actionName}" on "${tracked.path}"`;
-            auditLog.push({
-              ref: tracked.path,
-              label,
-              action: actionName,
-              secret: actionSpec.secret === true,
-              args: safeArgs,
-              confirmed,
-              ok: false,
-              error: reason,
-            });
-            return reason;
+            return finish(
+              `Dispatch failed for action "${actionName}" on "${tracked.path}"`,
+            );
           }
           if (!dispatchRes.dispatched) {
-            const reason = `No mounted dispatcher accepted action "${actionName}" for "${tracked.path}"`;
-            auditLog.push({
-              ref: tracked.path,
-              label,
-              action: actionName,
-              secret: actionSpec.secret === true,
-              args: safeArgs,
-              confirmed,
-              ok: false,
-              error: reason,
-            });
-            return reason;
+            return finish(
+              `No mounted dispatcher accepted action "${actionName}" for "${tracked.path}"`,
+            );
           }
 
-          auditLog.push({
-            ref: tracked.path,
-            label,
-            action: actionName,
-            secret: actionSpec.secret === true,
-            args: safeArgs,
-            confirmed,
-            ok: true,
-          });
-          return undefined;
+          const verify = actionSpec.verify;
+          if (verify !== undefined) {
+            syncAll();
+            const verified = Result.try(
+              () =>
+                instances.get(tracked.instance) === tracked &&
+                verify(tracked.model, decoded.success),
+            );
+            if (Result.getOrUndefined(verified) !== true) {
+              return finish(
+                `Could not verify the result of action "${actionName}"`,
+              );
+            }
+          }
+          return finish();
         });
 
       const resolveVisibleOrReveal = (
@@ -1570,7 +1560,8 @@ export const make = (options: {
           "Run one or more typed actions on controls in order (automatically revealing hidden controls inside closed containers via their revealedBy action) and return every visible control's updated safe state. " +
           "Batch independent and sequential steps into one steps array — the bridge dispatches each step in order before the next step runs, " +
           "so multi-step flows (such as editing fields inside closed tabs or accordions, requesting and confirming an in-app step, and saving) can run in a single call once you know the target refs and IDs. " +
-          `completed counts steps accepted and dispatched by the bridge; inspect the returned state to verify a write instead of calling ${prefix}snapshot again. Destructive actions with a confirm gate require human approval.`,
+          "completed counts requested steps whose dispatch was accepted and whose optional immediate result check passed. A failed result check stops the batch without undoing the dispatch. " +
+          `Inspect the returned state to verify a write instead of calling ${prefix}snapshot again. Destructive actions with a confirm gate require human approval.`,
         inputSchema: {
           type: "object",
           properties: {

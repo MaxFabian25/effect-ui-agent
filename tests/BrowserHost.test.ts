@@ -34,9 +34,11 @@ const Workspace = Html.component({
   }),
   update: {
     RemoveProject: ($, { key }) =>
-      $.evolve({
-        projects: $.model.projects.filter((p) => p.key !== key),
-      }),
+      $.model.projects.length === 1
+        ? $
+        : $.evolve({
+            projects: $.model.projects.filter((p) => p.key !== key),
+          }),
   },
   view: (h, model) =>
     h.main.children(
@@ -62,6 +64,7 @@ const WorkspaceAgent = AgentBridge.expose(Workspace, {
       description: "Unmount a project panel from the workspace",
       args: Schema.Struct({ key: Schema.String }),
       toMessage: ({ key }) => WorkspaceMessage.RemoveProject({ key }),
+      verify: (model, { key }) => !model.projects.some((p) => p.key === key),
     },
   },
 });
@@ -138,6 +141,76 @@ const withHappyDom = async <A>(
 const nextFrame = () => Bun.sleep(25);
 
 describe("BrowserHost.mountEffect + nested children + Controllables chaining", () => {
+  test("WebMCP counts a project already removed but stops when the last project must stay open", async () => {
+    await withHappyDom(async () => {
+      const container = globalThis.document.createElement("div");
+      globalThis.document.body.appendChild(container);
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const bridge = yield* AgentBridge.AgentBridgeService;
+            yield* BrowserHost.mountEffect(Workspace, {}, container);
+
+            const tool = bridge.tools().find((t) => t.name === "ui_act");
+            if (tool === undefined) throw new Error("Missing ui_act");
+            const remove = (key: string) => ({
+              ref: "Workspace",
+              action: "removeProject",
+              args: { key },
+            });
+            const result = yield* Effect.promise(() =>
+              tool.execute({
+                steps: [
+                  remove("beta"),
+                  remove("beta"),
+                  remove("alpha"),
+                  {
+                    ref: "/Workspace/ProjectSettings[alpha]",
+                    action: "setName",
+                    args: { name: "Should not run" },
+                  },
+                ],
+              }),
+            );
+            expect(result).toMatchObject({
+              ok: false,
+              completed: 2,
+              error: {
+                step: 2,
+                message:
+                  'Could not verify the result of action "removeProject"',
+              },
+            });
+            expect(result).toHaveProperty(
+              "state",
+              expect.arrayContaining([
+                {
+                  ref: "/Workspace",
+                  label: "Workspace",
+                  state: { projectKeys: ["alpha"] },
+                },
+              ]),
+            );
+            expect(
+              bridge.query({ text: "/Workspace/ProjectSettings[alpha]" }),
+            ).toMatchObject([{ state: { name: "Default project" } }]);
+            expect(bridge.audit()).toMatchObject([
+              { args: { key: "beta" }, ok: true },
+              { args: { key: "beta" }, ok: true },
+              { args: { key: "alpha" }, ok: false },
+            ]);
+          }).pipe(
+            Effect.provide(
+              AgentBridge.layer({
+                contracts: [WorkspaceAgent, ProjectRowsAgent],
+              }),
+            ),
+          ),
+        ),
+      );
+    });
+  });
+
   test("dispatches to a specific nested child via BrowserHost.Controllables and removes unmounted children", async () => {
     await withHappyDom(async () => {
       const container = globalThis.document.createElement("div");

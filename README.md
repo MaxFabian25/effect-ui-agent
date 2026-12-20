@@ -11,13 +11,15 @@ A production end-user agent bridge and WebMCP layer for `effect/ui`.
 - **Write-only secrets with `Schema.Redacted`.** Actions that accept secrets use `Schema.RedactedFromValue(Schema.String)` and `secret: true`. `AgentBridge` recursively scrubs any `Redacted` value in `snapshot()`, redacts secret arguments in its audit log, and returns a fixed decode-failure message for `secret: true` actions without forwarding schema error details.
 - **Live-Model confirmation gates.** `confirm: (model, args) => string` computes confirmation text from the current Model. Confirmed actions fail closed when no `allow` callback is supplied and abort cleanly when the user declines.
 - **Pre-dispatch argument checks.** Optional `check: (model, args) => string | undefined` validates decoded arguments against the live Model immediately before dispatch (and again after a pending `allow` approval, alongside visibility, `enabled`, label, and confirmation text). Returning a refusal string stops the batch, records the failure in the audit log, and preserves the count of earlier completed steps. Refusal strings are returned to the caller and recorded in the audit log, so return safe public text without secrets.
+- **Immediate results.** Add `verify(model, args)` when the next step depends on the result. For example, `verify: (model) => !model.open` accepts a panel that closed or was already closed. If the panel stays open, the bridge stops the batch and reports the failed step.
 - **Keep refusals independent of secret state.** For `secret: true` actions, keep
-  `enabled(model)`, the outcome and refusal text of `check(model, args)`, component
-  labels, and `confirm` prompts independent of the current hidden value, including
+  `enabled(model)`, the outcome and refusal text of `check(model, args)`,
+  the result of `verify(model, args)`, component labels, and `confirm` prompts
+  independent of the current hidden value, including
   which disabled options are selected in a secret group. Base refusals on public
   conditions, such as a read-only workspace. A change in whether or how an action
   is refused can reveal secret state even when its arguments are redacted.
-- **Agent source awareness and dispatch counts.** Actions pass `{ source: "agent" }` into `toMessage` so `update` can distinguish and ignore agent edits under workspace policy while human interactions still work. `act()`'s `completed` count tracks steps the bridge accepted and dispatched, including messages that `update` ignores without changing state. Contracts that must refuse a step should enforce the refusal in `enabled` or `check`, and callers verifying a write should inspect the returned public `state` or application outcome.
+- **Agent edits.** Actions pass `{ source: "agent" }` into `toMessage` so `update` can enforce workspace policy while human interactions still work. Use `enabled` or `check` to refuse a step before dispatch.
 - **Explicit navigation discovery.** Plain `<a href>` elements remain normal accessible links and are not added to `snapshot()` automatically. Expose a navigation action through a component contract when an agent should discover and trigger it through the bridge.
 - **Coexistence with `@effect/ui-devtools`.** `layer()` chains onto any upstream `MessageLog.MessageLog` (via `MessageLog.fanoutAll`) and `BrowserHost.Controllables`, so both `AgentBridge` and `DevTools.layer()` receive every mounted root and log entry.
 - **Scoped WebMCP registration.** `registerWebMcp(document.modelContext, { prefix, allow })` registers `snapshot`, `query`, and `act` tools and aborts every registration when the Effect `Scope` closes.
@@ -48,6 +50,7 @@ const ProjectSettingsAgent = AgentBridge.expose(ProjectSettings, {
       args: Schema.Struct({ name: Schema.String.check(Schema.isMinLength(1)) }),
       toMessage: ({ name }, { source }) =>
         SettingsMessage.UpdatedName({ name, source }),
+      verify: (model, { name }) => model.name === name,
     },
     setVisibility: {
       description: "Change project visibility",
@@ -101,6 +104,12 @@ if ("modelContext" in document && document.modelContext) {
     });
 }
 ```
+
+## Check an immediate result
+
+By default, `act()` counts each accepted dispatch in `completed`, even if the app ignores the message. With `verify`, the bridge checks the same mounted component's updated model and the decoded arguments immediately after dispatch. Only `true` counts the step and lets the batch continue.
+
+If the check returns `false` or throws, or if the component unmounts, the bridge records a failed audit entry and returns `ok: false`. `error.step` is the zero-based index of the failed step. `completed` counts only earlier successful steps. The app has already received the message, so inspect the returned public `state` before retrying. For work that finishes later, check the application's eventual result separately.
 
 ## Act on controls in closed containers
 
