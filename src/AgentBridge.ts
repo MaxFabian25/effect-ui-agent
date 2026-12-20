@@ -437,6 +437,7 @@ export const make = (options: {
   const controllables = new Set<BrowserHost.Controllable>();
   const dispatchers = new Set<Dispatcher>();
   const testSources = new Map<string, TestSource>();
+  const detachedTestRoots = new WeakMap<TestRoot, TrackedInstance>();
   const auditLog: Array<AuditEntry> = [];
 
   const messageLog: MessageLog.MessageLog = {
@@ -1693,6 +1694,14 @@ export const make = (options: {
       if (root !== undefined && !testSources.has(root.session)) {
         const source = { root, lastSeq: -1 };
         syncTestLog(source);
+        const previous = detachedTestRoots.get(root);
+        if (previous !== undefined) {
+          detachedTestRoots.delete(root);
+          if (root.instance(previous.instance) !== undefined) {
+            previous.model = root.model();
+            instances.set(instanceKey(previous), previous);
+          }
+        }
         testSources.set(root.session, source);
       }
       dispatchers.add(dispatcher);
@@ -1703,7 +1712,13 @@ export const make = (options: {
         }
         testSources.delete(root.session);
         for (const [key, tracked] of instances) {
-          if (tracked.session === root.session) instances.delete(key);
+          if (tracked.session !== root.session) continue;
+          instances.delete(key);
+          if (tracked.path === root.path) {
+            // A later attachment can outlive the log's Mounted entry.
+            tracked.model = undefined;
+            detachedTestRoots.set(root, tracked);
+          }
         }
       };
     },

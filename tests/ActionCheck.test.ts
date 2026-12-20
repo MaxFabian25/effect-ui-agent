@@ -89,10 +89,10 @@ const QueueContract = AgentBridge.expose(QueueWidget, {
       verify: (model, { id }) => model.selectedId === id,
     },
     hideQueue: {
-      description: "Hide the queue",
+      description: "Hide the queue with no active selection",
       args: Schema.Struct({}),
       toMessage: () => QueueMsg.SetHidden({ hidden: true }),
-      verify: (model) => model.hidden,
+      verify: (model) => model.hidden && model.selectedId === null,
     },
     deleteRow: {
       description: "Delete a row from the queue",
@@ -255,6 +255,30 @@ describe("AgentActionSpec.verify", () => {
       ),
     ));
 
+  test("stops when a hidden queue still has a selection", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(QueueWidget, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+          const result = yield* bridge.act({
+            steps: [
+              select("live"),
+              { ref: "Review queue", action: "hideQueue" },
+            ],
+          });
+          expect(result).toMatchObject({
+            ok: false,
+            completed: 1,
+            error: { step: 1 },
+            state: [],
+          });
+          expect(play.root.model()?.hidden).toBe(true);
+        }),
+      ),
+    ));
+
   test.each(["together", "separate", "same-session dispatcher"])(
     "rejects a removed control (%s)",
     (lifetime) =>
@@ -315,6 +339,50 @@ describe("AgentActionSpec.verify", () => {
           const result = yield* bridge.act({ steps: [select("live")] });
           expect(result.completed).toBe(1);
           expect(current.root.model()?.selectedId).toBe("live");
+        }),
+        2,
+      ),
+    ));
+
+  test("reattaches a live queue after its entire history has expired", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const scope = yield* Scope.fork(yield* Scope.Scope);
+          const { root } = yield* HtmlPlay.make(QueueWidget, {}).pipe(
+            Scope.provide(scope),
+          );
+          const attach = AgentBridge.attachTestRoot(bridge, root);
+          yield* Effect.scoped(attach);
+          expect(bridge.snapshot()).toEqual([]);
+
+          root.send(QueueMsg.Opened({ id: "gone" }));
+          yield* TestHost.settle;
+          yield* HtmlPlay.make(QueueWidget, {});
+          expect(root.log()).toHaveLength(0);
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* attach;
+              expect(bridge.snapshot()[0]?.state).toMatchObject({
+                selectedId: "gone",
+              });
+              const result = yield* bridge.act({
+                steps: [
+                  { ref: root.path, action: "openRow", args: { id: "live" } },
+                  select("gone"),
+                ],
+              });
+              expect(result.completed).toBe(2);
+              expect(root.model()?.dispatches).toBe(3);
+              expect(root.model()?.selectedId).toBe("gone");
+            }),
+          );
+          expect(bridge.snapshot()).toEqual([]);
+          yield* Scope.close(scope, Exit.void);
+          yield* HtmlPlay.make(QueueWidget, {});
+          yield* attach;
+          expect(bridge.snapshot()).toEqual([]);
         }),
         2,
       ),

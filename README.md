@@ -107,7 +107,7 @@ if ("modelContext" in document && document.modelContext) {
 
 ## Check an immediate result
 
-By default, `act()` counts each accepted dispatch in `completed`, even if the app ignores the message. With `verify`, the bridge checks the same mounted component's updated model and the decoded arguments immediately after dispatch. Only `true` counts the step and lets the batch continue.
+By default, `act()` counts each requested step in `completed` once the app accepts its dispatch, even if the app ignores the message. With `verify`, the bridge checks the same mounted component's updated model and the decoded arguments immediately after dispatch. Only `true` counts the step and lets the batch continue.
 
 If the check returns `false` or throws, or if the component unmounts, the bridge records a failed audit entry and returns `ok: false`. `error.step` is the zero-based index of the failed step. `completed` counts only earlier successful steps. The app has already received the message, so inspect the returned public `state` before retrying. For work that finishes later, check the application's eventual result separately.
 
