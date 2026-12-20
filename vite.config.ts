@@ -7,7 +7,8 @@ const bunTests = "**/*[._]{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}".replace(
 );
 
 const callerMode = process.env["BUN_TEST_CALLER_MODE"];
-const options = process.env["BUN_TEST_OPTIONS"];
+const options =
+  process.env[callerMode === undefined ? "BUN_OPTIONS" : "BUN_TEST_OPTIONS"];
 const files = /(?:^|\s)["']?--(?:no-)?env-file(?:=|["']?(?:\s|$))/.test(
   options ?? "",
 )
@@ -16,6 +17,7 @@ const files = /(?:^|\s)["']?--(?:no-)?env-file(?:=|["']?(?:\s|$))/.test(
 
 export default defineConfig({
   envDir: false,
+  envPrefix: [],
   oxc: { include: /\.([cm]?ts|[jt]sx)$/ },
   test: {
     // test.env would overwrite changes made by Bun preloads.
@@ -33,7 +35,7 @@ export default defineConfig({
         return new ForksPoolWorker({ ...worker, env });
       },
     },
-    execArgv: callerMode === undefined ? ["--no-env-file"] : files,
+    execArgv: files,
     include: [bunTests],
     exclude: ["**/node_modules/**", "**/.*/**"],
     testTimeout: 30_000,
