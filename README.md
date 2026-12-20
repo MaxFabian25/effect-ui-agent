@@ -200,11 +200,13 @@ bun run verify
 
 ## Releasing
 
-`bun run pack` stages `files` with `publishConfig.exports` rewritten onto the top-level manifest (dropping `publishConfig`, `scripts`, `devDependencies`, `overrides`, and `packageManager`), packs a single `.tgz` into `artifacts/`, and prints its SHA-256. Pushing a `v<version>` tag (or running `.github/workflows/release.yml` via manual dispatch) runs `bun run verify`, verifies the tag matches `package.json`, packs and checks the tarball, installs it into a fresh consumer project, and uploads the `.tgz` and `.sha256` artifact.
+Wait for the full CI run on `main` to move `tested` to the release commit before you push a tag or start a manual release. The tag or branch you select must still match `tested` when the workflow uploads the tarball and when it stages it on npm. A tag on `tested` remains eligible while CI checks a newer commit on `main`.
+
+`bun run pack` stages `files` with `publishConfig.exports` rewritten onto the top-level manifest (dropping `publishConfig`, `scripts`, `devDependencies`, `overrides`, and `packageManager`), packs a single `.tgz` into `artifacts/`, and prints its SHA-256. Pushing a `v<version>` tag (or running `.github/workflows/release.yml` manually) runs `bun run verify`, checks any tag against `package.json`, packs and checks the tarball, installs it into a fresh consumer project, and uploads the `.tgz` and `.sha256` artifact.
 
 ### First release (hand-staged with 2FA)
 
-1. Bump `package.json` if needed, merge to `main`, and push the matching `v<version>` tag.
+1. Bump `package.json` if needed and merge to `main`. Once CI passes, tag the commit on `tested` with the matching `v<version>` and push the tag.
 2. Download the `npm-tarball` artifact from the `Release` workflow run and confirm its checksum with `sha256sum --check effect-ui-agent-<version>.tgz.sha256`.
 3. Stage the checked tarball on npm with Node `22.14.0+` and npm `11.15.0+`: `npm stage publish ./effect-ui-agent-<version>.tgz --access public`.
 4. Review the staged package and approve it with 2FA using `npm stage approve <stage-id>`.
