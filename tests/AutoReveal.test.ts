@@ -1,7 +1,7 @@
 import type { Component, MessageLog } from "effect/ui";
 import { UiSchema } from "effect/ui";
 import { BrowserHost, Html } from "effect/ui/html";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 import { Data, Effect, Predicate, Redacted, Schema } from "effect";
 import { GlobalWindow } from "happy-dom";
 import * as AgentBridge from "../src/AgentBridge.js";

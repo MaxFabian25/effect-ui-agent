@@ -1,24 +1,26 @@
-import { expect, test } from "vite-plus/test";
-import { changedFiles, relatedSources } from "../scripts/test-ci.js";
+import { expect, test } from "bun:test";
+import { changedFiles, selectedTests } from "../scripts/test-ci.js";
 
-test("selects changed tests and the consumers of changed imports", () => {
-  const change = ["src/testing.ts", "tests/AutoReveal.test.ts"];
-  expect(relatedSources(change)).toEqual(["tests/Pack.test.ts", ...change]);
-  expect(relatedSources(["tests/Release.test.ts"])).toEqual([
+test("selects changed tests and Pack.test.ts for package docs", () => {
+  expect(selectedTests(["README.md", "tests/AutoReveal.test.ts"])).toEqual([
+    "tests/Pack.test.ts",
+    "tests/AutoReveal.test.ts",
+  ]);
+  expect(selectedTests(["tests/Release.test.ts"])).toEqual([
     "tests/Release.test.ts",
   ]);
 });
 
-test("runs everything without usable history or when any input is unknown", () => {
-  expect(relatedSources(changedFiles(undefined))).toBeUndefined();
-  expect(relatedSources(changedFiles("0".repeat(40)))).toBeUndefined();
-  expect(relatedSources([])).toBeUndefined();
+test("runs everything without usable history or when source or config changes", () => {
+  expect(selectedTests(changedFiles(undefined))).toBeUndefined();
+  expect(selectedTests(changedFiles("0".repeat(40)))).toBeUndefined();
+  expect(selectedTests([])).toBeUndefined();
   for (const file of [
-    "vite.config.ts",
+    "src/testing.ts",
     "bun.lock",
     "other/Example.spec.ts",
     "other\ntests/Release.test.ts",
   ]) {
-    expect(relatedSources(["src/testing.ts", file])).toBeUndefined();
+    expect(selectedTests(["README.md", file])).toBeUndefined();
   }
 });
