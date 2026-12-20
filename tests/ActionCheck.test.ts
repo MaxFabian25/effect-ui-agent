@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html";
 import { HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import type { Redacted } from "effect";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Exit, Layer, Schema, Scope } from "effect";
 import { TestClock } from "effect/testing";
 import * as AgentBridge from "../src/index.ts";
 
@@ -82,6 +82,18 @@ const QueueContract = AgentBridge.expose(QueueWidget, {
           : "This review is no longer in the queue. Search again.",
       toMessage: ({ id }: { id: string }) => QueueMsg.Opened({ id }),
     },
+    selectRow: {
+      description: "Select a row and verify the selection",
+      args: Schema.Struct({ id: Schema.Trim }),
+      toMessage: ({ id }) => QueueMsg.Opened({ id }),
+      verify: (model, { id }) => model.selectedId === id,
+    },
+    hideQueue: {
+      description: "Hide the queue with no active selection",
+      args: Schema.Struct({}),
+      toMessage: () => QueueMsg.SetHidden({ hidden: true }),
+      verify: (model) => model.hidden && model.selectedId === null,
+    },
     deleteRow: {
       description: "Delete a row from the queue",
       args: Schema.Struct({ id: Schema.String }),
@@ -99,6 +111,7 @@ const QueueContract = AgentBridge.expose(QueueWidget, {
     setSecretToken: {
       description: "Save a secret token for a live row",
       secret: true,
+      confirm: "Save the token?",
       args: Schema.Struct({
         id: Schema.String,
         token: Schema.RedactedFromValue(Schema.String),
@@ -109,6 +122,9 @@ const QueueContract = AgentBridge.expose(QueueWidget, {
           : "Unknown target row.",
       toMessage: ({ token }: { token: Redacted.Redacted<string> }) =>
         QueueMsg.SavedToken({ token }),
+      verify: () => {
+        throw new Error("private verification detail");
+      },
     },
     blankRejection: {
       description: "Action whose check returns whitespace",
@@ -132,16 +148,320 @@ const provideQueue = <A, E, R>(
     E,
     R | AgentBridge.AgentBridgeService | TestHost.TestHost | TestClock.TestClock
   >,
+  logSize?: number,
 ) =>
   Effect.scoped(effect).pipe(
     Effect.provide(
       Layer.mergeAll(
         AgentBridge.layer({ contracts: [QueueContract] }),
-        TestHost.layer(),
+        TestHost.layer({ logSize }),
         TestClock.layer(),
       ),
     ),
   );
+
+describe("AgentActionSpec.verify", () => {
+  const select = (id: string) => ({
+    ref: "Review queue",
+    action: "selectRow",
+    args: { id },
+  });
+
+  test("checks the decoded ID after dispatch and stops before the next selection when the app ignores a row", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(QueueWidget, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+
+          const result = yield* bridge.act({
+            steps: [select(" live "), select("missing"), select("gone")],
+          });
+          const message = 'Could not verify the result of action "selectRow"';
+          expect(result).toMatchObject({
+            ok: false,
+            completed: 1,
+            error: { step: 1, message },
+            state: [{ state: { selectedId: "live" } }],
+          });
+          expect(play.root.model()?.selectedId).toBe("live");
+          expect(bridge.audit()).toMatchObject([
+            { action: "selectRow", args: { id: "live" }, ok: true },
+            {
+              action: "selectRow",
+              args: { id: "missing" },
+              ok: false,
+              error: message,
+            },
+          ]);
+        }),
+      ),
+    ));
+
+  test("checks the live selection after updates fall out of the test log", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(QueueWidget, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+          const first = yield* bridge.act({ steps: [select("live")] });
+          expect(first.completed).toBe(1);
+
+          play.root.send(QueueMsg.Opened({ id: "gone" }));
+          play.root.send(QueueMsg.Deleted({ id: "live" }));
+          yield* TestHost.settle;
+          yield* HtmlPlay.make(QueueWidget, {});
+          expect(play.root.log()).toHaveLength(0);
+          expect(bridge.snapshot()[0]?.state).toMatchObject({
+            selectedId: "gone",
+            deletedIds: ["live"],
+          });
+
+          const result = yield* bridge.act({
+            steps: [select("gone"), select("live"), select("gone")],
+          });
+          expect(result).toMatchObject({
+            ok: false,
+            completed: 1,
+            error: { step: 1 },
+            state: [{ state: { selectedId: "gone", deletedIds: ["live"] } }],
+          });
+          expect(bridge.audit().map(({ ok }) => ok)).toEqual([
+            true,
+            true,
+            false,
+          ]);
+        }),
+        2,
+      ),
+    ));
+
+  test("verifies a control that hid itself without returning its state", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(QueueWidget, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+
+          const result = yield* bridge.act({
+            steps: [{ ref: "Review queue", action: "hideQueue" }],
+          });
+          expect(result).toEqual({ ok: true, completed: 1, state: [] });
+          expect(play.root.model()?.hidden).toBe(true);
+        }),
+      ),
+    ));
+
+  test("stops when a hidden queue still has a selection", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(QueueWidget, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+          const result = yield* bridge.act({
+            steps: [
+              select("live"),
+              { ref: "Review queue", action: "hideQueue" },
+            ],
+          });
+          expect(result).toMatchObject({
+            ok: false,
+            completed: 1,
+            error: { step: 1 },
+            state: [],
+          });
+          expect(play.root.model()?.hidden).toBe(true);
+        }),
+      ),
+    ));
+
+  test.each(["together", "separate", "same-session dispatcher"])(
+    "rejects a removed control (%s)",
+    (lifetime) =>
+      run(
+        provideQueue(
+          Effect.gen(function* () {
+            const bridge = yield* AgentBridge.AgentBridgeService;
+            const scope = yield* Scope.fork(yield* Scope.Scope);
+            const play = yield* HtmlPlay.make(QueueWidget, {}).pipe(
+              Scope.provide(scope),
+            );
+            play.root.send(QueueMsg.Opened({ id: "live" }));
+            yield* TestHost.settle;
+            expect(play.root.model()?.selectedId).toBe("live");
+            bridge.attachDispatcher({
+              session:
+                lifetime === "same-session dispatcher"
+                  ? play.root.session
+                  : undefined,
+              dispatch: () =>
+                Scope.close(scope, Exit.void).pipe(Effect.as(true)),
+            });
+            const attach = AgentBridge.attachTestRoot(bridge, play.root);
+            yield* lifetime === "separate"
+              ? attach
+              : attach.pipe(Scope.provide(scope));
+
+            const result = yield* bridge.act({ steps: [select("live")] });
+            expect(result).toEqual({
+              ok: false,
+              completed: 0,
+              error: {
+                step: 0,
+                message: 'Could not verify the result of action "selectRow"',
+              },
+              state: [],
+            });
+            expect(bridge.audit()).toMatchObject([{ ok: false }]);
+          }),
+        ),
+      ),
+  );
+
+  test("ignores a closed queue even when its unmount has left the log", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const scope = yield* Scope.fork(yield* Scope.Scope);
+          const old = yield* HtmlPlay.make(QueueWidget, {}).pipe(
+            Scope.provide(scope),
+          );
+          yield* AgentBridge.attachTestRoot(bridge, old.root);
+          yield* Scope.close(scope, Exit.void);
+          const current = yield* HtmlPlay.make(QueueWidget, {});
+          yield* AgentBridge.attachTestRoot(bridge, current.root);
+          expect(old.root.log()).toHaveLength(0);
+          const result = yield* bridge.act({ steps: [select("live")] });
+          expect(result.completed).toBe(1);
+          expect(current.root.model()?.selectedId).toBe("live");
+        }),
+        2,
+      ),
+    ));
+
+  test("reattaches a live queue after its entire history has expired", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const scope = yield* Scope.fork(yield* Scope.Scope);
+          const { root } = yield* HtmlPlay.make(QueueWidget, {}).pipe(
+            Scope.provide(scope),
+          );
+          const attach = AgentBridge.attachTestRoot(bridge, root);
+          yield* Effect.scoped(attach);
+          expect(bridge.snapshot()).toEqual([]);
+
+          root.send(QueueMsg.Opened({ id: "gone" }));
+          yield* TestHost.settle;
+          yield* HtmlPlay.make(QueueWidget, {});
+          expect(root.log()).toHaveLength(0);
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* attach;
+              expect(bridge.snapshot()[0]?.state).toMatchObject({
+                selectedId: "gone",
+              });
+              const result = yield* bridge.act({
+                steps: [
+                  { ref: root.path, action: "openRow", args: { id: "live" } },
+                  select("gone"),
+                ],
+              });
+              expect(result.completed).toBe(2);
+              expect(root.model()?.dispatches).toBe(3);
+              expect(root.model()?.selectedId).toBe("gone");
+            }),
+          );
+          expect(bridge.snapshot()).toEqual([]);
+          yield* Scope.close(scope, Exit.void);
+          yield* HtmlPlay.make(QueueWidget, {});
+          yield* attach;
+          expect(bridge.snapshot()).toEqual([]);
+        }),
+        2,
+      ),
+    ));
+
+  test("only live roots compete for the same ref after a queue reopens", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const mount = Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(QueueWidget, {});
+            yield* AgentBridge.attachTestRoot(bridge, play.root);
+            return play.root;
+          });
+          yield* Effect.scoped(mount);
+          const current = yield* mount;
+          yield* Effect.scoped(AgentBridge.attachTestRoot(bridge, current));
+          const ping = { ref: current.path, action: "ping" };
+          expect(yield* bridge.act({ steps: [ping] })).toMatchObject({
+            ok: true,
+            completed: 1,
+          });
+          yield* mount;
+          const result = yield* bridge.act({ steps: [ping] });
+          expect(result).toMatchObject({ ok: false, completed: 0 });
+          expect(result.error?.step).toBe(0);
+          expect(result.error?.message).toMatch(/ambiguous/i);
+        }),
+      ),
+    ));
+
+  test("keeps a thrown verification private and audits the approved dispatch as failed", () =>
+    run(
+      provideQueue(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(QueueWidget, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+
+          const result = yield* bridge.act(
+            {
+              steps: [
+                {
+                  ref: "Review queue",
+                  action: "setSecretToken",
+                  args: { id: "live", token: "private token" },
+                },
+                select("live"),
+              ],
+            },
+            { allow: () => true },
+          );
+          const message =
+            'Could not verify the result of action "setSecretToken"';
+          expect(result).toMatchObject({
+            ok: false,
+            completed: 0,
+            error: { step: 0, message },
+            state: [{ state: { selectedId: null } }],
+          });
+          expect(play.root.model()?.dispatches).toBe(1);
+          expect(bridge.audit()).toMatchObject([
+            {
+              action: "setSecretToken",
+              secret: true,
+              args: "[Redacted]",
+              confirmed: true,
+              ok: false,
+              error: message,
+            },
+          ]);
+          expect(JSON.stringify([result, bridge.audit()])).not.toContain(
+            "private",
+          );
+        }),
+      ),
+    ));
+});
 
 describe("AgentActionSpec.check", () => {
   test("refuses a removed row ID, stops the batch before the live ID, and accepts a fresh live call", () =>

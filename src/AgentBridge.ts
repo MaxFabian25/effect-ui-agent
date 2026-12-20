@@ -36,6 +36,7 @@ export interface AgentActionSpec<Model, Msg, Args = any> {
   readonly check?:
     ((model: Model, args: Args) => string | undefined) | undefined;
   readonly toMessage: (args: Args, meta: { readonly source: "agent" }) => Msg;
+  readonly verify?: ((model: Model, args: Args) => boolean) | undefined;
 }
 
 export interface AgentRow {
@@ -218,7 +219,17 @@ export interface ModelContext {
   ) => unknown;
 }
 
+const testRoot = Symbol("testRoot");
+type TestRoot = TestHost.Root<unknown, never, unknown>;
+
+interface TestSource {
+  readonly root: TestRoot;
+  lastSeq: number;
+}
+
 export interface Dispatcher {
+  readonly [testRoot]?: TestRoot;
+  readonly session?: string | undefined;
   readonly dispatch: (
     instance: number,
     path: string,
@@ -227,8 +238,12 @@ export interface Dispatcher {
   readonly sync?: (() => void) | undefined;
 }
 
-interface TrackedInstance {
-  readonly instance: number;
+type InstanceId = Pick<MessageLog.InstanceBase, "session" | "instance">;
+
+const instanceKey = ({ session, instance }: InstanceId) =>
+  `${session}/${instance}`;
+
+interface TrackedInstance extends InstanceId {
   readonly path: string;
   readonly componentRef: unknown;
   readonly component: string;
@@ -418,9 +433,17 @@ export const make = (options: {
     byComponent.set(contract.component, contract);
   }
 
-  const instances = new Map<number, TrackedInstance>();
+  const instances = new Map<string, TrackedInstance>();
   const controllables = new Set<BrowserHost.Controllable>();
   const dispatchers = new Set<Dispatcher>();
+  const testSources = new Map<string, TestSource>();
+  const detachedTestSessions = new WeakMap<
+    TestRoot,
+    {
+      readonly lastSeq: number;
+      readonly controls: ReadonlyArray<TrackedInstance>;
+    }
+  >();
   const auditLog: Array<AuditEntry> = [];
 
   const messageLog: MessageLog.MessageLog = {
@@ -435,7 +458,8 @@ export const make = (options: {
                 .split("/")
                 .pop()
                 ?.replace(/\[.*\]$/, "") || contract.componentName;
-            instances.set(mounted.instance, {
+            instances.set(instanceKey(mounted), {
+              session: mounted.session,
               instance: mounted.instance,
               path: mounted.path,
               componentRef: mounted.component,
@@ -445,22 +469,43 @@ export const make = (options: {
           }
         }),
         Match.tag("Update", (updated) => {
-          const tracked = instances.get(updated.instance);
+          const tracked = instances.get(instanceKey(updated));
           if (tracked !== undefined) {
             tracked.model = updated.model;
           }
         }),
         Match.tag("Unmounted", (unmounted) => {
-          instances.delete(unmounted.instance);
+          instances.delete(instanceKey(unmounted));
         }),
         Match.orElse(() => {}),
       );
     },
   };
 
+  const syncTestLog = (source: TestSource) => {
+    for (const entry of source.root.log()) {
+      if (entry.seq <= source.lastSeq) continue;
+      source.lastSeq = entry.seq;
+      messageLog.record(entry);
+    }
+  };
+
   const syncAll = () => {
     for (const dispatcher of dispatchers) {
       dispatcher.sync?.();
+    }
+    if (testSources.size === 0) return;
+    for (const source of testSources.values()) syncTestLog(source);
+    // TestHost shares a bounded log across roots. Even the last update or
+    // unmount can have fallen out of it by the time the bridge reads it.
+    for (const [key, tracked] of instances) {
+      const root = testSources.get(tracked.session)?.root;
+      if (root === undefined) continue;
+      if (root.instance(tracked.instance) === undefined) {
+        instances.delete(key);
+      } else if (tracked.path === root.path) {
+        tracked.model = root.model();
+      }
     }
   };
 
@@ -723,8 +768,7 @@ export const make = (options: {
   };
 
   const dispatchTo = (
-    instance: number,
-    path: string,
+    { session, instance, path }: TrackedInstance,
     message: unknown,
   ): Effect.Effect<
     | { readonly ok: true; readonly dispatched: boolean }
@@ -732,6 +776,7 @@ export const make = (options: {
   > =>
     Effect.gen(function* () {
       for (const root of controllables) {
+        if (root.session !== session) continue;
         const exit = yield* Effect.suspend(() => {
           const controlled = root.instance(instance);
           if (controlled === undefined)
@@ -760,6 +805,8 @@ export const make = (options: {
         }
       }
       for (const dispatcher of dispatchers) {
+        if (dispatcher.session !== undefined && dispatcher.session !== session)
+          continue;
         const exit = yield* Effect.suspend(() =>
           dispatcher.dispatch(instance, path, message),
         ).pipe(Effect.exit);
@@ -871,7 +918,9 @@ export const make = (options: {
       const findVisibleTarget = (
         hiddenTarget: HiddenRevealEntry,
       ): VisibleEntry | undefined => {
-        const updatedInstance = instances.get(hiddenTarget.tracked.instance);
+        const updatedInstance = instances.get(
+          instanceKey(hiddenTarget.tracked),
+        );
         if (
           updatedInstance !== undefined &&
           checkHidden(hiddenTarget.contract, updatedInstance.model) ===
@@ -889,6 +938,7 @@ export const make = (options: {
         }
         const remounted = visibleEntries(false).filter(
           (entry) =>
+            entry.tracked.session === hiddenTarget.tracked.session &&
             entry.tracked.instance !== hiddenTarget.tracked.instance &&
             entry.tracked.path === hiddenTarget.tracked.path &&
             entry.tracked.componentRef === hiddenTarget.tracked.componentRef,
@@ -899,11 +949,12 @@ export const make = (options: {
       const findTrackedInstance = (
         hiddenTarget: HiddenRevealEntry,
       ): TrackedInstance | undefined => {
-        const direct = instances.get(hiddenTarget.tracked.instance);
+        const direct = instances.get(instanceKey(hiddenTarget.tracked));
         if (direct !== undefined) return direct;
         const remounted: Array<TrackedInstance> = [];
         for (const tracked of instances.values()) {
           if (
+            tracked.session === hiddenTarget.tracked.session &&
             tracked.path === hiddenTarget.tracked.path &&
             tracked.componentRef === hiddenTarget.tracked.componentRef
           ) {
@@ -1105,7 +1156,7 @@ export const make = (options: {
             confirmed = true;
 
             syncAll();
-            const current = instances.get(tracked.instance);
+            const current = instances.get(instanceKey(tracked));
             let postConfirmFailure: string | undefined;
             if (
               current === undefined ||
@@ -1171,6 +1222,19 @@ export const make = (options: {
             }
           }
 
+          const finish = (error?: string) => {
+            auditLog.push({
+              ref: tracked.path,
+              label,
+              action: actionName,
+              secret: actionSpec.secret === true,
+              args: safeArgs,
+              confirmed,
+              ...(error === undefined ? { ok: true } : { ok: false, error }),
+            });
+            return error;
+          };
+
           const msgRes = yield* Effect.try({
             try: (): unknown => {
               const built: unknown = actionSpec.toMessage(decoded.success, {
@@ -1182,70 +1246,42 @@ export const make = (options: {
               new BridgeCallbackError({ message: String(error) }),
           }).pipe(Effect.result);
           if (Result.isFailure(msgRes)) {
-            const reason = `Action "${actionName}" failed to build message`;
-            auditLog.push({
-              ref: tracked.path,
-              label,
-              action: actionName,
-              secret: actionSpec.secret === true,
-              args: safeArgs,
-              confirmed,
-              ok: false,
-              error: reason,
-            });
-            return reason;
+            return finish(`Action "${actionName}" failed to build message`);
           }
           const msg: unknown = msgRes.success;
 
-          const dispatchRes = yield* dispatchTo(
-            tracked.instance,
-            tracked.path,
-            msg,
-          );
+          const dispatchRes = yield* dispatchTo(tracked, msg);
           if (!dispatchRes.ok) {
-            const reason = `Dispatch failed for action "${actionName}" on "${tracked.path}"`;
-            auditLog.push({
-              ref: tracked.path,
-              label,
-              action: actionName,
-              secret: actionSpec.secret === true,
-              args: safeArgs,
-              confirmed,
-              ok: false,
-              error: reason,
-            });
-            return reason;
+            return finish(
+              `Dispatch failed for action "${actionName}" on "${tracked.path}"`,
+            );
           }
           if (!dispatchRes.dispatched) {
-            const reason = `No mounted dispatcher accepted action "${actionName}" for "${tracked.path}"`;
-            auditLog.push({
-              ref: tracked.path,
-              label,
-              action: actionName,
-              secret: actionSpec.secret === true,
-              args: safeArgs,
-              confirmed,
-              ok: false,
-              error: reason,
-            });
-            return reason;
+            return finish(
+              `No mounted dispatcher accepted action "${actionName}" for "${tracked.path}"`,
+            );
           }
 
-          auditLog.push({
-            ref: tracked.path,
-            label,
-            action: actionName,
-            secret: actionSpec.secret === true,
-            args: safeArgs,
-            confirmed,
-            ok: true,
-          });
-          return undefined;
+          const verify = actionSpec.verify;
+          if (verify !== undefined) {
+            syncAll();
+            const verified = Result.try(
+              () =>
+                instances.get(instanceKey(tracked)) === tracked &&
+                verify(tracked.model, decoded.success),
+            );
+            if (Result.getOrUndefined(verified) !== true) {
+              return finish(
+                `Could not verify the result of action "${actionName}"`,
+              );
+            }
+          }
+          return finish();
         });
 
       const resolveVisibleOrReveal = (
         ref: string,
-        visited: ReadonlySet<number>,
+        visited: ReadonlySet<string>,
         depth: number,
         pendingAction: { readonly action: string; readonly rawArgs: unknown },
       ): Effect.Effect<
@@ -1321,7 +1357,8 @@ export const make = (options: {
             hiddenTarget = firstSubHidden;
           }
 
-          if (visited.has(hiddenTarget.tracked.instance)) {
+          const targetKey = instanceKey(hiddenTarget.tracked);
+          if (visited.has(targetKey)) {
             return {
               ok: false as const,
               error: `Reveal cycle detected while attempting to reveal "${hiddenTarget.label}"`,
@@ -1365,7 +1402,7 @@ export const make = (options: {
 
           const initialReveal = hiddenTarget.revealedBy.spec;
           const nextVisited = new Set(visited);
-          nextVisited.add(hiddenTarget.tracked.instance);
+          nextVisited.add(targetKey);
 
           const revealsBefore = reveals.length;
           const containerRes = yield* resolveVisibleOrReveal(
@@ -1570,7 +1607,8 @@ export const make = (options: {
           "Run one or more typed actions on controls in order (automatically revealing hidden controls inside closed containers via their revealedBy action) and return every visible control's updated safe state. " +
           "Batch independent and sequential steps into one steps array — the bridge dispatches each step in order before the next step runs, " +
           "so multi-step flows (such as editing fields inside closed tabs or accordions, requesting and confirming an in-app step, and saving) can run in a single call once you know the target refs and IDs. " +
-          `completed counts steps accepted and dispatched by the bridge; inspect the returned state to verify a write instead of calling ${prefix}snapshot again. Destructive actions with a confirm gate require human approval.`,
+          "completed counts requested steps whose dispatch was accepted and whose optional immediate result check passed. A failed result check stops the batch without undoing the dispatch. " +
+          `Inspect the returned state to verify a write instead of calling ${prefix}snapshot again. Destructive actions with a confirm gate require human approval.`,
         inputSchema: {
           type: "object",
           properties: {
@@ -1658,9 +1696,39 @@ export const make = (options: {
       };
     },
     attachDispatcher: (dispatcher) => {
+      const root = dispatcher[testRoot];
+      if (root !== undefined && !testSources.has(root.session)) {
+        const previous = detachedTestSessions.get(root);
+        if (previous !== undefined) {
+          detachedTestSessions.delete(root);
+          for (const control of previous.controls) {
+            if (root.instance(control.instance) !== undefined) {
+              instances.set(instanceKey(control), control);
+            }
+          }
+        }
+        const source = { root, lastSeq: previous?.lastSeq ?? -1 };
+        syncTestLog(source);
+        testSources.set(root.session, source);
+      }
       dispatchers.add(dispatcher);
       return () => {
-        dispatchers.delete(dispatcher);
+        if (!dispatchers.delete(dispatcher) || root === undefined) return;
+        for (const active of dispatchers) {
+          if (active[testRoot]?.session === root.session) return;
+        }
+        const source = testSources.get(root.session);
+        if (source === undefined) return;
+        syncTestLog(source);
+        testSources.delete(root.session);
+        // A bounded log can lose the mount of any control in this tree.
+        const controls: Array<TrackedInstance> = [];
+        for (const [key, tracked] of instances) {
+          if (tracked.session !== root.session) continue;
+          instances.delete(key);
+          controls.push(tracked);
+        }
+        detachedTestSessions.set(root, { lastSeq: source.lastSeq, controls });
       };
     },
     snapshot,
@@ -1679,28 +1747,17 @@ export const attachTestRoot = <Model, Msg, Events>(
 ): Effect.Effect<void, never, Scope.Scope | TestHost.TestHost> =>
   Effect.gen(function* () {
     const testHost = yield* TestHost.TestHost;
-    let seen = 0;
-    const sync = () => {
-      const entries = root.log();
-      while (seen < entries.length) {
-        const entry = entries[seen++];
-        if (entry !== undefined) {
-          bridge.messageLog.record(entry);
-        }
-      }
-    };
-    sync();
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         bridge.attachDispatcher({
-          sync,
+          [testRoot]: root,
+          session: root.session,
           dispatch: (_instance, path, message) => {
             if (path !== root.path) return Effect.succeed(false);
             // SAFETY: Dispatcher receives messages built by the matching component contract's toMessage for root.path.
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TestHost.Root.send is contravariant in Msg while Dispatcher erases message types across heterogeneous contracts
             return Effect.sync(() => root.send(message as Msg)).pipe(
               Effect.andThen(TestHost.settle.pipe(Effect.orDie)),
-              Effect.tap(() => Effect.sync(sync)),
               Effect.provideService(TestHost.TestHost, testHost),
               Effect.as(true),
             );
