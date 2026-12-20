@@ -54,8 +54,7 @@
     "check:consumer": "bun scripts/check-consumer.ts",
     "doctor": "effect-doctor --strict .",
     "verify:faults": "bun scripts/verify-faults.ts",
-    "test": "NODE_ENV=$(bun --no-env-file -p 'process.env.NODE_ENV ?? \"test\"') bun $(bun --no-env-file -p 'process.execArgv.slice(0, -3).some(arg => /^--(?:no-)?env-file(?:=|$)/.test(arg)) ? \"\" : \"--env-file=.env --env-file=.env.test --env-file=.env.test.local\"') run test:vitest",
-    "test:vitest": "BUN_TEST_CALLER_MODE=$NODE_ENV NODE_ENV=test bun --bun vp test run",
+    "test": "export BUN_TEST_OPTIONS=\"$BUN_OPTIONS\"; [ -z \"$BUN_OPTIONS\" ] || export BUN_OPTIONS=; env bun --no-env-file scripts/run-tests.ts",
     "verify": "bun run check && bun run format:check && bun run build && bun run test && out=$(bun run pack --skip-build) && t=$(printf '%s\\n' \"$out\" | head -n 1) && bun run check:tarball \"$t\" && bun run check:consumer --tarball \"$t\" && bun run doctor && bun run verify:faults"
   },
   "peerDependencies": {
