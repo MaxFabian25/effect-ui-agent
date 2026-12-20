@@ -33,7 +33,7 @@ export default defineConfig({
         return new ForksPoolWorker({ ...worker, env });
       },
     },
-    execArgv: files,
+    execArgv: callerMode === undefined ? ["--no-env-file"] : files,
     include: [bunTests],
     exclude: ["**/node_modules/**", "**/.*/**"],
     testTimeout: 30_000,
