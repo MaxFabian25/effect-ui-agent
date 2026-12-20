@@ -219,7 +219,10 @@ export interface ModelContext {
   ) => unknown;
 }
 
+const ownsTestLog = Symbol("ownsTestLog");
+
 export interface Dispatcher {
+  readonly [ownsTestLog]?: true;
   readonly session?: string | undefined;
   readonly dispatch: (
     instance: number,
@@ -1660,7 +1663,14 @@ export const make = (options: {
     attachDispatcher: (dispatcher) => {
       dispatchers.add(dispatcher);
       return () => {
-        dispatchers.delete(dispatcher);
+        const { session } = dispatcher;
+        if (!dispatchers.delete(dispatcher) || !dispatcher[ownsTestLog]) return;
+        for (const active of dispatchers) {
+          if (active[ownsTestLog] && active.session === session) return;
+        }
+        for (const [key, tracked] of instances) {
+          if (tracked.session === session) instances.delete(key);
+        }
       };
     },
     snapshot,
@@ -1693,6 +1703,7 @@ export const attachTestRoot = <Model, Msg, Events>(
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         bridge.attachDispatcher({
+          [ownsTestLog]: true,
           session: root.session,
           sync,
           dispatch: (_instance, path, message) => {

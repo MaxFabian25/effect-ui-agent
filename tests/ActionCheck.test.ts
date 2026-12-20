@@ -215,34 +215,72 @@ describe("AgentActionSpec.verify", () => {
       ),
     ));
 
-  test("does not accept the last known selection of an unmounted control", () =>
+  test.each(["together", "separate", "same-session dispatcher"])(
+    "rejects a removed control (%s)",
+    (lifetime) =>
+      run(
+        provideQueue(
+          Effect.gen(function* () {
+            const bridge = yield* AgentBridge.AgentBridgeService;
+            const scope = yield* Scope.fork(yield* Scope.Scope);
+            const play = yield* HtmlPlay.make(QueueWidget, {}).pipe(
+              Scope.provide(scope),
+            );
+            play.root.send(QueueMsg.Opened({ id: "live" }));
+            yield* TestHost.settle;
+            expect(play.root.model()?.selectedId).toBe("live");
+            bridge.attachDispatcher({
+              session:
+                lifetime === "same-session dispatcher"
+                  ? play.root.session
+                  : undefined,
+              dispatch: () =>
+                Scope.close(scope, Exit.void).pipe(Effect.as(true)),
+            });
+            const attach = AgentBridge.attachTestRoot(bridge, play.root);
+            yield* lifetime === "separate"
+              ? attach
+              : attach.pipe(Scope.provide(scope));
+
+            const result = yield* bridge.act({ steps: [select("live")] });
+            expect(result).toEqual({
+              ok: false,
+              completed: 0,
+              error: {
+                step: 0,
+                message: 'Could not verify the result of action "selectRow"',
+              },
+              state: [],
+            });
+            expect(bridge.audit()).toMatchObject([{ ok: false }]);
+          }),
+        ),
+      ),
+  );
+
+  test("only live roots compete for the same ref after a queue reopens", () =>
     run(
       provideQueue(
         Effect.gen(function* () {
           const bridge = yield* AgentBridge.AgentBridgeService;
-          const scope = yield* Scope.fork(yield* Scope.Scope);
-          const play = yield* HtmlPlay.make(QueueWidget, {}).pipe(
-            Scope.provide(scope),
-          );
-          play.root.send(QueueMsg.Opened({ id: "live" }));
-          yield* TestHost.settle;
-          expect(play.root.model()?.selectedId).toBe("live");
-          bridge.attachDispatcher({
-            dispatch: () => Scope.close(scope, Exit.void).pipe(Effect.as(true)),
+          const mount = Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(QueueWidget, {});
+            yield* AgentBridge.attachTestRoot(bridge, play.root);
+            return play.root;
           });
-          yield* AgentBridge.attachTestRoot(bridge, play.root);
-
-          const result = yield* bridge.act({ steps: [select("live")] });
-          expect(result).toEqual({
-            ok: false,
-            completed: 0,
-            error: {
-              step: 0,
-              message: 'Could not verify the result of action "selectRow"',
-            },
-            state: [],
+          yield* Effect.scoped(mount);
+          const current = yield* mount;
+          yield* Effect.scoped(AgentBridge.attachTestRoot(bridge, current));
+          const ping = { ref: current.path, action: "ping" };
+          expect(yield* bridge.act({ steps: [ping] })).toMatchObject({
+            ok: true,
+            completed: 1,
           });
-          expect(bridge.audit()).toMatchObject([{ ok: false }]);
+          yield* mount;
+          const result = yield* bridge.act({ steps: [ping] });
+          expect(result).toMatchObject({ ok: false, completed: 0 });
+          expect(result.error?.step).toBe(0);
+          expect(result.error?.message).toMatch(/ambiguous/i);
         }),
       ),
     ));
