@@ -189,7 +189,7 @@ missing actions, ambiguous matches, and unexpected exposure without printing sna
 A confirmation-gated action can still be discoverable. Test dispatch, authorisation, and the
 resulting UI separately with `act()`.
 
-For multi-level component trees with nested child dispatch, mount with `BrowserHost.mountEffect` in `happy-dom` (see `tests/BrowserHost.test.ts`), because `BrowserHost.Controllables` exposes `root.instance(id)` for every nested child whereas `TestHost.Root` currently exposes `root.send` only on the root.
+The test adapter dispatches to the root and reads its current model directly. It discovers nested controls from the test log. Keep the default unbounded log when testing child state. A bounded log can drop an update before the bridge reads it, leaving the last observed value. To dispatch to a nested child, mount with `BrowserHost.mountEffect` in `happy-dom` (see `tests/BrowserHost.test.ts`).
 
 ## Development
 

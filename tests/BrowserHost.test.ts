@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vite-plus/test";
 import { MessageLog, UiSchema } from "effect/ui";
 import { BrowserHost, Html } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { TestHost } from "effect/ui/testing";
+import { TestClock } from "effect/testing";
 import { Effect, Layer, Predicate, Schema } from "effect";
 import { GlobalWindow } from "happy-dom";
 import * as AgentBridge from "../src/index.ts";
@@ -139,6 +142,65 @@ const withHappyDom = async <A>(
 };
 
 const nextFrame = () => Bun.sleep(25);
+
+test("reattaching a test workspace keeps live children and drops removed ones", () =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const bridge = AgentBridge.make({ contracts: [ProjectRowsAgent] });
+        const play = yield* HtmlPlay.make(Workspace, {});
+        const attach = AgentBridge.attachTestRoot(bridge, play.root);
+        const alpha = {
+          ref: "/Workspace/ProjectSettings[alpha]",
+          action: "setName",
+        };
+        const beta = {
+          ref: "/Workspace/ProjectSettings[beta]",
+          action: "setName",
+        };
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* attach;
+            assertActionDiscoverable(bridge, alpha);
+            assertActionDiscoverable(bridge, beta);
+          }),
+        );
+        expect(bridge.snapshot()).toEqual([]);
+        play.root.send(WorkspaceMessage.RemoveProject({ key: "alpha" }));
+        yield* TestHost.settle;
+        const field = HtmlLocator.role("textbox", { name: "Project name" });
+        yield* play.type(field, "Draft");
+        yield* play.type(field, "Reviewed");
+        yield* play.type(field, "Published");
+        yield* play.expect(field).toHaveValue("Published");
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* attach;
+            assertActionDiscoverable(bridge, beta);
+            assertActionNotDiscoverable(bridge, alpha);
+            expect(bridge.query({ text: beta.ref })).toMatchObject([
+              { state: { name: "Published" } },
+            ]);
+          }),
+        );
+        yield* HtmlPlay.make(Workspace, {});
+        expect(play.root.log()).toHaveLength(0);
+        yield* attach;
+        assertActionDiscoverable(bridge, beta);
+        assertActionNotDiscoverable(bridge, alpha);
+        expect(bridge.queryRows({ ref: beta.ref })).toMatchObject({
+          status: "ready",
+          rows: [{ label: "Published" }],
+        });
+      }),
+    ).pipe(
+      Effect.provide(
+        Layer.mergeAll(TestHost.layer({ logSize: 10 }), TestClock.layer()),
+      ),
+    ),
+  ));
 
 describe("BrowserHost.mountEffect + nested children + Controllables chaining", () => {
   test("a second panel closing cannot verify the required panel's close", async () => {

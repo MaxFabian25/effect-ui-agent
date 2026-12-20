@@ -437,7 +437,13 @@ export const make = (options: {
   const controllables = new Set<BrowserHost.Controllable>();
   const dispatchers = new Set<Dispatcher>();
   const testSources = new Map<string, TestSource>();
-  const detachedTestRoots = new WeakMap<TestRoot, TrackedInstance>();
+  const detachedTestSessions = new WeakMap<
+    TestRoot,
+    {
+      readonly lastSeq: number;
+      readonly controls: ReadonlyArray<TrackedInstance>;
+    }
+  >();
   const auditLog: Array<AuditEntry> = [];
 
   const messageLog: MessageLog.MessageLog = {
@@ -1692,16 +1698,17 @@ export const make = (options: {
     attachDispatcher: (dispatcher) => {
       const root = dispatcher[testRoot];
       if (root !== undefined && !testSources.has(root.session)) {
-        const source = { root, lastSeq: -1 };
-        syncTestLog(source);
-        const previous = detachedTestRoots.get(root);
+        const previous = detachedTestSessions.get(root);
         if (previous !== undefined) {
-          detachedTestRoots.delete(root);
-          if (root.instance(previous.instance) !== undefined) {
-            previous.model = root.model();
-            instances.set(instanceKey(previous), previous);
+          detachedTestSessions.delete(root);
+          for (const control of previous.controls) {
+            if (root.instance(control.instance) !== undefined) {
+              instances.set(instanceKey(control), control);
+            }
           }
         }
+        const source = { root, lastSeq: previous?.lastSeq ?? -1 };
+        syncTestLog(source);
         testSources.set(root.session, source);
       }
       dispatchers.add(dispatcher);
@@ -1710,16 +1717,18 @@ export const make = (options: {
         for (const active of dispatchers) {
           if (active[testRoot]?.session === root.session) return;
         }
+        const source = testSources.get(root.session);
+        if (source === undefined) return;
+        syncTestLog(source);
         testSources.delete(root.session);
+        // A bounded log can lose the mount of any control in this tree.
+        const controls: Array<TrackedInstance> = [];
         for (const [key, tracked] of instances) {
           if (tracked.session !== root.session) continue;
           instances.delete(key);
-          if (tracked.path === root.path) {
-            // A later attachment can outlive the log's Mounted entry.
-            tracked.model = undefined;
-            detachedTestRoots.set(root, tracked);
-          }
+          controls.push(tracked);
         }
+        detachedTestSessions.set(root, { lastSeq: source.lastSeq, controls });
       };
     },
     snapshot,
