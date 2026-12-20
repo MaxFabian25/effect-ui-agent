@@ -114,6 +114,23 @@ describe("release workflow", () => {
     expect(upload?.with?.["path"]).toContain(".sha256");
   });
 
+  it("checks the live release immediately before upload and staging without a staging checkout", () => {
+    const upload = pack.steps.findIndex((s) =>
+      s.uses?.startsWith("actions/upload-artifact@"),
+    );
+    const publish = stage.steps.findIndex((s) =>
+      s.run?.startsWith("npm stage publish "),
+    );
+    const gate = pack.steps[upload - 1];
+    expect(gate?.uses).toMatch(/^actions\/github-script@[0-9a-f]{40}$/);
+    expect(gate?.if).toBeUndefined();
+    expect(gate?.with?.["script"]).toContain("heads/tested");
+    expect(stage.steps[publish - 1]).toEqual(gate);
+    expect(
+      stage.steps.some((s) => s.uses?.startsWith("actions/checkout@")),
+    ).toBe(false);
+  });
+
   it("prints the SHA-256 in the pack step's log", () => {
     const packStep = pack.steps.find((s) => s.id === "pack");
     expect(packStep?.run).toContain("sha256sum");

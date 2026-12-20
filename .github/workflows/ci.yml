@@ -4,13 +4,33 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.run_attempt == 1 && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
 jobs:
   verify:
-    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@bf709959e5a4b01860837d3c9d53d8739780ae05
+    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@0559f741fa2d4bee4261401ca39fd2b98fa763b6
     with:
+      runs-on: ubuntu-latest
       run-faults: true
-      test-command: "bun run build && bun run test && out=$(bun run pack --skip-build) && t=$(printf '%s\\n' \"$out\" | head -n 1) && bun run check:tarball \"$t\" && bun run check:consumer --tarball \"$t\""
+      timeout-minutes: 25
+      test-command: bun --no-env-file scripts/test-ci.ts
+      pull-request-test-command: ${{ github.run_attempt == 1 && 'bun --no-env-file scripts/test-ci.ts "$BASE_SHA"' || '' }}
+
+  main:
+    needs: verify
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+    uses: MaxFabian25/effect-config/.github/workflows/main-status.yml@0559f741fa2d4bee4261401ca39fd2b98fa763b6
+    with:
+      runs-on: ubuntu-latest
+      results: ${{ toJSON(needs) }}
