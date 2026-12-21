@@ -215,8 +215,9 @@ describe("Native Effect UI AgentBridge", () => {
           expect(JSON.stringify(result)).not.toContain("sk-live-98765");
           expect(result.state[0]?.state.apiKey).toBe("[Redacted]");
           const updatedModel = play.root.model();
-          if (updatedModel === undefined)
-            throw new Error("Expected mounted model");
+          if (updatedModel === undefined) {
+            return yield* Effect.fail("Expected mounted model");
+          }
           expect(Redacted.value(updatedModel.apiKey)).toBe("sk-live-98765");
           expect(JSON.stringify(bridge.snapshot())).not.toContain(
             "sk-live-98765",
@@ -402,8 +403,9 @@ describe("Native Effect UI AgentBridge", () => {
           const actTool = registered.find(
             (r) => r.tool.name === "app_act",
           )?.tool;
-          if (actTool === undefined)
-            throw new Error("Expected app_act tool to be registered");
+          if (actTool === undefined) {
+            return yield* Effect.fail("Expected app_act tool to be registered");
+          }
           const res = yield* Effect.promise(() =>
             actTool.execute({
               steps: [

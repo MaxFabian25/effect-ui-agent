@@ -286,7 +286,9 @@ describe("BrowserHost.mountEffect + nested children + Controllables chaining", (
             yield* BrowserHost.mountEffect(Workspace, {}, container);
 
             const tool = bridge.tools().find((t) => t.name === "ui_act");
-            if (tool === undefined) throw new Error("Missing ui_act");
+            if (tool === undefined) {
+              return yield* Effect.fail("Missing ui_act");
+            }
             const remove = (key: string) => ({
               ref: "Workspace",
               action: "removeProject",
