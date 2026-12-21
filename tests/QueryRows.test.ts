@@ -102,8 +102,9 @@ test("WebMCP finds public rows in a closed mounted list without downloading its 
         );
 
         const registration = registered.get("app_query_rows");
-        if (!registration)
-          throw new Error("The row lookup tool was not registered");
+        if (!registration) {
+          return yield* Effect.fail("The row lookup tool was not registered");
+        }
         const { tool, signal } = registration;
         expect(signal?.aborted).toBe(false);
         expect(tool.annotations).toEqual({ readOnlyHint: true });
@@ -167,8 +168,9 @@ test("WebMCP finds public rows in a closed mounted list without downloading its 
         });
         const first = bridge.queryRows({ ref: request.ref });
         expect(first).toMatchObject({ status: "ready", more: true });
-        if (first.status !== "ready")
-          throw new Error("Expected a ready row page");
+        if (first.status !== "ready") {
+          return yield* Effect.fail("Expected a ready row page");
+        }
         expect(first.rows).toHaveLength(10);
         const rest = bridge.queryRows({
           ref: request.ref,
@@ -176,8 +178,9 @@ test("WebMCP finds public rows in a closed mounted list without downloading its 
           limit: 50,
         });
         expect(rest).toMatchObject({ status: "ready", more: false });
-        if (rest.status !== "ready")
-          throw new Error("Expected a ready row page");
+        if (rest.status !== "ready") {
+          return yield* Effect.fail("Expected a ready row page");
+        }
         expect([...first.rows, ...rest.rows].map((row) => row.id)).toEqual(
           Array.from({ length: 60 }, (_, index) => `review-${index + 1}`),
         );
