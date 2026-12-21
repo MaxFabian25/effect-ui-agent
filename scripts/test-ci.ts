@@ -23,34 +23,26 @@ export const changedFiles = (base: string | undefined) => {
   }
 };
 
-export const relatedSources = (files: readonly string[] | undefined) => {
+export const selectedTests = (files: readonly string[] | undefined) => {
   if (!files?.length) return;
-  const sources = new Set<string>();
+  const tests = new Set<string>();
   for (const path of files) {
-    if (
-      /^(?:src\/(?:AgentBridge|index|testing)\.ts|README\.md|AGENTS\.md|LICENSE)$/.test(
-        path,
-      )
-    ) {
-      // Pack reads the built package and its documents, outside the import graph.
-      sources.add("tests/Pack.test.ts");
-    } else if (
-      !/^tests\/(?:[A-Za-z0-9]+\.test|fixtures\/ProjectSettings)\.ts$/.test(
-        path,
-      )
-    ) {
+    if (/^(?:README\.md|AGENTS\.md|LICENSE)$/.test(path)) {
+      tests.add("tests/Pack.test.ts");
+    } else if (/^tests\/[A-Za-z0-9]+\.test\.ts$/.test(path)) {
+      tests.add(path);
+    } else {
       return;
     }
-    sources.add(path);
   }
-  return [...sources];
+  return [...tests];
 };
 
 if (import.meta.main) {
-  const sources = relatedSources(changedFiles(Bun.argv[2]));
+  const tests = selectedTests(changedFiles(Bun.argv[2]));
   await $`bun run build`;
-  if (sources) {
-    await $`bun run test --related ${sources}`;
+  if (tests) {
+    await $`bun run test ${tests}`;
   } else {
     await $`bun run test`;
   }

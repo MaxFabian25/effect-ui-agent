@@ -15,9 +15,10 @@ concurrency:
 
 jobs:
   verify:
-    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@0559f741fa2d4bee4261401ca39fd2b98fa763b6
+    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@942bcd40dfd8efa8300242b4b8bda2bcb65415e9
     with:
       runs-on: ubuntu-latest
+      combined-type-check: true
       run-faults: true
       timeout-minutes: 25
       test-command: bun --no-env-file scripts/test-ci.ts
@@ -30,7 +31,7 @@ jobs:
       actions: read
       contents: write
       issues: write
-    uses: MaxFabian25/effect-config/.github/workflows/main-status.yml@0559f741fa2d4bee4261401ca39fd2b98fa763b6
+    uses: MaxFabian25/effect-config/.github/workflows/main-status.yml@942bcd40dfd8efa8300242b4b8bda2bcb65415e9
     with:
       runs-on: ubuntu-latest
       results: ${{ toJSON(needs) }}
