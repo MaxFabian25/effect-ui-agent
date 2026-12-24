@@ -5,6 +5,7 @@
 ### Fixed
 
 - **Malformed steps in the `act` tool:** a step without a string `ref` or `action`, or with an unknown key, now refuses the whole batch before any step runs. Earlier, the tool skipped such a step, ran the others and answered `ok: true`.
+- **Arguments for an action that takes none:** an action with `args: Schema.Struct({})` now refuses any argument. Earlier it ignored them, so `deleteProject` with `{ dryRun: true }` asked for approval and then deleted the project. Missing, `null` and `{}` still mean no arguments, and `snapshot()` now advertises a schema without properties.
 
 ## 0.1.0 — 2026-12-07
 

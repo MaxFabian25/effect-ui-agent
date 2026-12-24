@@ -15,6 +15,7 @@ import {
   Redacted,
   Result,
   Schema,
+  SchemaAST,
 } from "effect";
 
 class BridgeCallbackError extends Schema.TaggedError<
@@ -358,6 +359,33 @@ const jsonSchemaOf = (schema: Schema.Top): object => {
   return doc.schema;
 };
 
+// `Schema.Struct({})` accepts every value but null, so `onExcessProperty` finds nothing to refuse there.
+const NoArgs = Schema.Record(Schema.String, Schema.Never);
+const takesNoArgs = (args: Schema.Top): boolean => {
+  const ast = SchemaAST.toEncoded(args.ast);
+  return (
+    SchemaAST.isObjects(ast) &&
+    ast.propertySignatures.length === 0 &&
+    ast.indexSignatures.length === 0
+  );
+};
+
+const decodeArgs = <Args extends AgentActionSpec<never, never>["args"]>(
+  schema: Args,
+  rawArgs: unknown,
+) => {
+  const args = rawArgs ?? {};
+  const options = { onExcessProperty: "error" } as const;
+  const decoded = Schema.decodeEffect(schema)(args, options);
+  return (
+    takesNoArgs(schema)
+      ? Schema.decodeUnknownEffect(NoArgs)(args, options).pipe(
+          Effect.andThen(decoded),
+        )
+      : decoded
+  ).pipe(Effect.result);
+};
+
 const defaultRowLimit = 10;
 const maxRowLimit = 50;
 const RowQuerySchema = Schema.Struct({
@@ -678,7 +706,7 @@ export const make = (options: {
       actions.push({
         name,
         description: spec.description,
-        inputSchema: jsonSchemaOf(spec.args),
+        inputSchema: jsonSchemaOf(takesNoArgs(spec.args) ? NoArgs : spec.args),
         ...(confirm !== undefined ? { confirm } : {}),
         ...(spec.secret === true ? { secret: true } : {}),
       });
@@ -875,12 +903,7 @@ export const make = (options: {
             return `Unknown action "${actionName}" on "${label}". Allowed: ${allowed}`;
           }
 
-          const decoded = yield* Schema.decodeEffect(actionSpec.args)(
-            rawArgs ?? {},
-            {
-              onExcessProperty: "error",
-            },
-          ).pipe(Effect.result);
+          const decoded = yield* decodeArgs(actionSpec.args, rawArgs);
 
           if (Result.isFailure(decoded)) {
             const reason = decodeFailureReason(
@@ -1009,12 +1032,7 @@ export const make = (options: {
             return `Action "${actionName}" is currently disabled`;
           }
 
-          const decoded = yield* Schema.decodeEffect(actionSpec.args)(
-            rawArgs ?? {},
-            {
-              onExcessProperty: "error",
-            },
-          ).pipe(Effect.result);
+          const decoded = yield* decodeArgs(actionSpec.args, rawArgs);
 
           if (Result.isFailure(decoded)) {
             const reason = decodeFailureReason(

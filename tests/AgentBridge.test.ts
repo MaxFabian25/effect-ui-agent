@@ -289,6 +289,40 @@ describe("Native Effect UI AgentBridge", () => {
           expect(prompts).toEqual(['Deletes "Atlas" and all its files']);
           expect(play.root.model()?.deleted).toBe(false);
 
+          // deleteProject takes no args, so it refuses any before it asks for approval
+          for (const args of [
+            { dryRun: true },
+            { force: undefined },
+            "x",
+            [],
+          ]) {
+            const misfit = yield* bridge.act(
+              {
+                steps: [
+                  { ref: "Project settings", action: "deleteProject", args },
+                ],
+              },
+              {
+                allow: (req) => {
+                  prompts.push(req.confirm);
+                  return true;
+                },
+              },
+            );
+            expect(misfit).toMatchObject({ ok: false, completed: 0 });
+            expect(misfit.error?.message).toStartWith(
+              'Invalid args for "deleteProject"',
+            );
+            expect(prompts).toHaveLength(1);
+            expect(play.root.model()?.deleted).toBe(false);
+          }
+          expect(
+            bridge
+              .snapshot()[0]
+              ?.actions.find((action) => action.name === "deleteProject")
+              ?.inputSchema,
+          ).toEqual({ type: "object", additionalProperties: false });
+
           // allow returns true => runs and disables deleteProject afterwards
           const approved = yield* bridge.act(
             { steps: [{ ref: "Project settings", action: "deleteProject" }] },
