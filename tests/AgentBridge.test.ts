@@ -525,6 +525,30 @@ describe("Native Effect UI AgentBridge", () => {
           );
           expect(accepted).toMatchObject({ ok: true, completed: 2 });
           expect(play.root.model()?.name).toBe("Second");
+
+          const emptyBatch = yield* Effect.promise(() =>
+            actTool.execute({ steps: [] }),
+          );
+          expect(emptyBatch).toMatchObject({ ok: true, completed: 0 });
+
+          // Missing and null args reach the action, whose own schema and gate then decide.
+          for (const args of [{}, { args: null }]) {
+            const gated = yield* Effect.promise(() =>
+              actTool.execute({
+                steps: [
+                  { ref: "Project settings", action: "deleteProject", ...args },
+                ],
+              }),
+            );
+            expect(gated).toMatchObject({
+              ok: false,
+              completed: 0,
+              error: {
+                step: 0,
+                message: 'Needs a person: Deletes "Second" and all its files',
+              },
+            });
+          }
         }).pipe(
           Effect.provide(
             Layer.mergeAll(
