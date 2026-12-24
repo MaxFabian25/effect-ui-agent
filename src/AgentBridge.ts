@@ -11,6 +11,7 @@ import {
   Exit,
   Layer,
   Match,
+  Option,
   Redacted,
   Result,
   Schema,
@@ -374,6 +375,19 @@ const decodeRowQuery = Schema.decodeUnknownSync(RowQuerySchema, {
 });
 
 export type RowQueryInput = typeof RowQuerySchema.Type;
+
+const decodeActInput = Schema.decodeUnknownOption(
+  Schema.Struct({ steps: Schema.Array(Schema.Unknown) }),
+  { onExcessProperty: "error" },
+);
+const decodeActStep = Schema.decodeUnknownOption(
+  Schema.Struct({
+    ref: Schema.String,
+    action: Schema.String,
+    args: Schema.optionalKey(Schema.Unknown),
+  }),
+  { onExcessProperty: "error" },
+);
 
 export type RowQueryResult =
   | {
@@ -1607,6 +1621,8 @@ export const make = (options: {
           "Run one or more typed actions on controls in order (automatically revealing hidden controls inside closed containers via their revealedBy action) and return every visible control's updated safe state. " +
           "Batch independent and sequential steps into one steps array — the bridge dispatches each step in order before the next step runs, " +
           "so multi-step flows (such as editing fields inside closed tabs or accordions, requesting and confirming an in-app step, and saving) can run in a single call once you know the target refs and IDs. " +
+          "A step without a string ref or action, or with an unknown key, refuses the whole batch before any step runs. " +
+          "Args that don't fit the action stop the batch at that step, after the earlier steps ran. " +
           "completed counts requested steps whose dispatch was accepted and whose optional immediate result check passed. A failed result check stops the batch without undoing the dispatch. " +
           `Inspect the returned state to verify a write instead of calling ${prefix}snapshot again. Destructive actions with a confirm gate require human approval.`,
         inputSchema: {
@@ -1631,21 +1647,30 @@ export const make = (options: {
         },
         annotations: { consequentialHint: true },
         execute: async (input, client) => {
-          const rec = isRecord(input) ? input : {};
-          const rawSteps = Array.isArray(rec.steps) ? rec.steps : [];
+          // The messages are fixed text, because a malformed step can hold a secret.
+          const refuse = (step: number, message: string): ActResult => ({
+            ok: false,
+            completed: 0,
+            state: visibleState(),
+            error: { step, message: `${message} No step ran.` },
+          });
+          const decoded = decodeActInput(input);
+          if (Option.isNone(decoded)) {
+            return refuse(
+              0,
+              'Expected an object with only "steps", an array of steps.',
+            );
+          }
           const steps: Array<AgentStepInput> = [];
-          for (const rawStep of rawSteps) {
-            if (
-              isRecord(rawStep) &&
-              typeof rawStep.ref === "string" &&
-              typeof rawStep.action === "string"
-            ) {
-              steps.push({
-                ref: rawStep.ref,
-                action: rawStep.action,
-                ...("args" in rawStep ? { args: rawStep.args } : {}),
-              });
+          for (const [i, rawStep] of decoded.value.steps.entries()) {
+            const step = decodeActStep(rawStep);
+            if (Option.isNone(step)) {
+              return refuse(
+                i,
+                'Expected a step with a string "ref", a string "action", optional "args" and nothing else.',
+              );
             }
+            steps.push(step.value);
           }
           return Effect.runPromise(
             act({ steps }, { signal: client?.signal, allow: effectiveAllow }),

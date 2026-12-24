@@ -445,6 +445,122 @@ describe("Native Effect UI AgentBridge", () => {
     expect(registered.every((r) => r.signal?.aborted === true)).toBe(true);
   });
 
+  test("the act tool refuses a batch with a malformed step before any step runs", () =>
+    run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(ProjectSettings, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+          const actTool = bridge.tools().find((tool) => tool.name === "ui_act");
+          if (actTool === undefined) {
+            return yield* Effect.fail("Expected a ui_act tool");
+          }
+          const before = play.root.model()?.name;
+          const rename = (name: string) => ({
+            ref: "Project settings",
+            action: "setName",
+            args: { name },
+          });
+          const secret = "sk-malformed-step-secret";
+
+          const malformedSteps: ReadonlyArray<unknown> = [
+            { action: "setName", args: { name: secret } },
+            { ref: "Project settings", args: { name: secret } },
+            { ref: 7, action: "setName", args: { name: secret } },
+            { ref: "Project settings", action: null },
+            {
+              ref: "Project settings",
+              action: "setName",
+              arguments: { name: secret },
+            },
+            secret,
+            null,
+          ];
+          for (const malformed of malformedSteps) {
+            const result = yield* Effect.promise(() =>
+              actTool.execute({
+                steps: [rename("Must not run"), malformed, rename("Nor this")],
+              }),
+            );
+            expect(result).toMatchObject({
+              ok: false,
+              completed: 0,
+              state: [{ label: "Project settings", state: { name: before } }],
+              error: {
+                step: 1,
+                message:
+                  'Expected a step with a string "ref", a string "action", optional "args" and nothing else. No step ran.',
+              },
+            });
+            expect(JSON.stringify(result)).not.toContain(secret);
+            expect(play.root.model()?.name).toBe(before);
+          }
+
+          const malformedInputs: ReadonlyArray<unknown> = [
+            undefined,
+            {},
+            { steps: rename("Not in an array") },
+            { steps: [rename("Must not run")], step: rename(secret) },
+          ];
+          for (const malformed of malformedInputs) {
+            const result = yield* Effect.promise(() =>
+              actTool.execute(malformed),
+            );
+            expect(result).toMatchObject({
+              ok: false,
+              completed: 0,
+              error: {
+                step: 0,
+                message:
+                  'Expected an object with only "steps", an array of steps. No step ran.',
+              },
+            });
+            expect(JSON.stringify(result)).not.toContain(secret);
+            expect(play.root.model()?.name).toBe(before);
+          }
+
+          const accepted = yield* Effect.promise(() =>
+            actTool.execute({ steps: [rename("First"), rename("Second")] }),
+          );
+          expect(accepted).toMatchObject({ ok: true, completed: 2 });
+          expect(play.root.model()?.name).toBe("Second");
+
+          const emptyBatch = yield* Effect.promise(() =>
+            actTool.execute({ steps: [] }),
+          );
+          expect(emptyBatch).toMatchObject({ ok: true, completed: 0 });
+
+          // Missing and null args reach the action, whose own schema and gate then decide.
+          for (const args of [{}, { args: null }]) {
+            const gated = yield* Effect.promise(() =>
+              actTool.execute({
+                steps: [
+                  { ref: "Project settings", action: "deleteProject", ...args },
+                ],
+              }),
+            );
+            expect(gated).toMatchObject({
+              ok: false,
+              completed: 0,
+              error: {
+                step: 0,
+                message: 'Needs a person: Deletes "Second" and all its files',
+              },
+            });
+          }
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              AgentBridge.layer({ contracts: [ProjectSettingsAgent] }),
+              TestHost.layer(),
+              TestClock.layer(),
+            ),
+          ),
+        ),
+      ),
+    ));
+
   test("secret actions return a fixed decode error without forwarding schema details in visible and hidden paths", () =>
     run(
       Effect.scoped(

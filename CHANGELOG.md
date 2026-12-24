@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Malformed steps in the `act` tool:** a step without a string `ref` or `action`, or with an unknown key, now refuses the whole batch before any step runs. Earlier, the tool skipped such a step, ran the others and answered `ok: true`.
+
 ## 0.1.0 — 2026-12-07
 
 First public npm release of `effect-ui-agent`, the production end-user agent bridge and WebMCP (`document.modelContext`) layer for `effect/ui`.
