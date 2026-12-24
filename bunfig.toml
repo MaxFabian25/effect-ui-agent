@@ -6,6 +6,3 @@ minimumReleaseAge = 86400
 
 [fmt]
 printWidth = 80
-
-[test]
-timeout = 30000
