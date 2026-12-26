@@ -132,6 +132,34 @@ describe("tarball check", () => {
     });
   });
 
+  it("fails when exports or bin targets escape the package root", () => {
+    withTmp((dir) => {
+      const packageDir = join(dir, "package");
+      mkdirSync(join(packageDir, "dist"), { recursive: true });
+      writeFileSync(
+        join(packageDir, "package.json"),
+        JSON.stringify({
+          ...base,
+          exports: { ".": "../evil.js", "./absolute": "/evil.js" },
+          bin: "../evil.js",
+        }),
+      );
+      writeFileSync(join(packageDir, "dist/index.js"), "export {}\n");
+      writeFileSync(join(dir, "evil.js"), "outside\n");
+      const tarball = join(dir, "probe.tgz");
+      const proc = Bun.spawnSync(
+        ["tar", "-czf", tarball, "-C", dir, "package", "evil.js"],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(proc.exitCode).toBe(0);
+      expect(checkTarball(tarball)).toEqual([
+        "exports: ../evil.js is not in the tarball",
+        "exports: /evil.js is not in the tarball",
+        "bin: ../evil.js is not in the tarball",
+      ]);
+    });
+  });
+
   it("fails when any exports target is missing from the tarball", () => {
     withTmp((dir) => {
       const tarball = packFolder(
