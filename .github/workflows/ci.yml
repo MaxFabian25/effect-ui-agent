@@ -10,12 +10,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.run_attempt == 1 && github.ref || github.run_id }}
+  group: ci-${{ github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 jobs:
   verify:
-    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@e0dca31eb44467ae6f8caaaf3961374c6d322614
+    # GitHub compares these with what the shared workflow can ask for. Its job for a pull request can only read.
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: read
+    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@351e7171cb8f42ac3afa48597d181555fb48f7f8
     with:
       runs-on: ubuntu-latest
       combined-type-check: true
@@ -23,15 +29,3 @@ jobs:
       timeout-minutes: 25
       test-command: bun --no-env-file scripts/test-ci.ts
       pull-request-test-command: ${{ github.run_attempt == 1 && 'bun --no-env-file scripts/test-ci.ts "$BASE_SHA"' || '' }}
-
-  main:
-    needs: verify
-    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    permissions:
-      actions: read
-      contents: write
-      issues: write
-    uses: MaxFabian25/effect-config/.github/workflows/main-status.yml@e0dca31eb44467ae6f8caaaf3961374c6d322614
-    with:
-      runs-on: ubuntu-latest
-      results: ${{ toJSON(needs) }}

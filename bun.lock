@@ -8,7 +8,7 @@
         "@effect/vitest": "4.2.2",
         "@types/bun": "1.5.0",
         "effect": "4.2.2",
-        "effect-config": "github:MaxFabian25/effect-config#e0dca31eb44467ae6f8caaaf3961374c6d322614",
+        "effect-config": "github:MaxFabian25/effect-config#351e7171cb8f42ac3afa48597d181555fb48f7f8",
         "happy-dom": "21.0.4",
       },
       "peerDependencies": {
@@ -201,7 +201,7 @@
 
     "effect": ["effect@4.2.2", "", {}, "sha512-iYBilUlMJY+NaRfUTB9XmljxG4Dm/q7NDTo6CP5qocYvB91+3XzcFtJnVxKHqU09HZ509TxPtQegXad6Uqnrpg=="],
 
-    "effect-config": ["effect-config@github:MaxFabian25/effect-config#e0dca31", { "dependencies": { "@effect/tsgo": "0.79.0", "@oxlint/plugins": "1.98.0", "oxlint": "1.98.0", "oxlint-tsgolint": "7.1.2000", "typescript": "7.1.2" }, "peerDependencies": { "@effect/vitest": "^4.2.2", "effect": "^4.2.2" }, "optionalPeers": ["@effect/vitest"], "hasInstallScript": true, "bin": { "effect-config": "./dist/bin.js", "effect-doctor": "./dist/bin.js", "effect-boundaries": "./dist/module-boundaries-bin.js", "effect-test": "./dist/run-tests.js", "effect-tsgo": "./dist/effect-tsgo.js" } }, "MaxFabian25-effect-config-e0dca31", "sha512-yxaYvJb3t1ah/n1ETLomxIRZAP2AwXy1e7ZUMorXxw9zG/ok+6GuLY5UlHgBmVGo99KEI47sXN5odwgyho3Bcw=="],
+    "effect-config": ["effect-config@github:MaxFabian25/effect-config#351e717", { "dependencies": { "@effect/tsgo": "0.79.0", "@oxlint/plugins": "1.98.0", "oxlint": "1.98.0", "oxlint-tsgolint": "7.1.2000", "typescript": "7.1.2" }, "peerDependencies": { "@effect/vitest": "^4.2.2", "effect": "^4.2.2" }, "optionalPeers": ["@effect/vitest"], "hasInstallScript": true, "bin": { "effect-config": "./dist/bin.js", "effect-doctor": "./dist/bin.js", "effect-boundaries": "./dist/module-boundaries-bin.js", "effect-test": "./dist/run-tests.js", "effect-tsgo": "./dist/effect-tsgo.js" } }, "MaxFabian25-effect-config-351e717", "sha512-dMtac+i4+fy497Xv37YjFkfkdYqHw64vbagJmI4YRONdBPGy0+Wlr1ckWPAsO7mBfVWEtrbkNxEabrBRYGKyMQ=="],
 
     "entities": ["entities@7.0.1", "", {}, "sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA=="],
 
