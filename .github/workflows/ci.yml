@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Runs everything on main, also what a push leaves out. 05:47 in Copenhagen, 06:47 in summer.
+  schedule:
+    - cron: "47 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -25,7 +28,6 @@ jobs:
     with:
       runs-on: ubuntu-latest
       combined-type-check: true
-      run-faults: true
       timeout-minutes: 25
-      test-command: bun --no-env-file scripts/test-ci.ts
-      pull-request-test-command: ${{ github.run_attempt == 1 && 'bun --no-env-file scripts/test-ci.ts "$BASE_SHA"' || '' }}
+      # A push runs what scripts/test-ci.ts names, or everything when that has no answer. The daily run runs everything.
+      main-affected-only: true

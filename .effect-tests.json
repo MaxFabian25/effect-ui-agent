@@ -1,0 +1,9 @@
+{
+  "files": ["tests/**/*.test.ts"],
+  "run": "bun run test --parallel=3",
+  "select": "bun --no-env-file scripts/test-ci.ts",
+  "also": {
+    "package": "bun run check:package",
+    "verify:faults": "bun run verify:faults"
+  }
+}
