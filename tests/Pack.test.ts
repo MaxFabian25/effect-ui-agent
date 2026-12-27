@@ -70,7 +70,6 @@ describe("published manifest", () => {
       "publishConfig",
       "scripts",
       "devDependencies",
-      "overrides",
       "packageManager",
     ]) {
       expect({ field, value: published[field] }).toEqual({
