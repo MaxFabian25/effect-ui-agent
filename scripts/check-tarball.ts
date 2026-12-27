@@ -32,6 +32,14 @@ const targets = (value: unknown): ReadonlyArray<string> => {
   return [];
 };
 
+const entryInPackage = (target: string): string | undefined => {
+  const path = posix.normalize(target);
+  if (posix.isAbsolute(path) || path === ".." || path.startsWith("../")) {
+    return undefined;
+  }
+  return posix.join("package", path);
+};
+
 /** Problems with the tarball's manifest; empty when it ships cleanly. */
 export const checkTarball = (tarball: string): ReadonlyArray<string> => {
   const entries = new Set(
@@ -46,8 +54,8 @@ export const checkTarball = (tarball: string): ReadonlyArray<string> => {
   const exportTargets = targets(manifest["exports"]);
   if (exportTargets.length === 0) problems.push("exports: no targets");
   for (const target of exportTargets) {
-    const entry = posix.join("package", target);
-    if (!entries.has(entry)) {
+    const entry = entryInPackage(target);
+    if (entry === undefined || !entries.has(entry)) {
       problems.push(`exports: ${target} is not in the tarball`);
     }
   }
@@ -55,8 +63,8 @@ export const checkTarball = (tarball: string): ReadonlyArray<string> => {
     const binTargets = targets(manifest["bin"]);
     if (binTargets.length === 0) problems.push("bin: no targets");
     for (const target of binTargets) {
-      const entry = posix.join("package", target);
-      if (!entries.has(entry)) {
+      const entry = entryInPackage(target);
+      if (entry === undefined || !entries.has(entry)) {
         problems.push(`bin: ${target} is not in the tarball`);
       }
     }
