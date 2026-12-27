@@ -785,7 +785,12 @@ export const make = (options: {
     if (match === undefined || matches.length !== 1)
       return { status: "unavailable" };
 
-    const list = match.contract.rows?.(match.tracked.model);
+    let list: AgentRows | undefined;
+    try {
+      list = match.contract.rows?.(match.tracked.model);
+    } catch {
+      return { status: "unavailable" };
+    }
     if (list === undefined) return { status: "unavailable" };
     if (list.status !== "ready") return { status: list.status };
 

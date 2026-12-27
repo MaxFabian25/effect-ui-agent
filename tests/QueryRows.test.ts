@@ -221,3 +221,49 @@ test("WebMCP finds public rows in a closed mounted list without downloading its 
 
   expect(registered.get("app_query_rows")?.signal?.aborted).toBe(true);
 });
+
+test("queryRows returns unavailable when a contract rows callback throws", async () => {
+  const ThrowingQueueAgent = AgentBridge.expose(ReviewQueue, {
+    label: "Throwing review queue",
+    state: ({ open }) => ({ open }),
+    rows: () => {
+      throw new Error("private-row-projection-failure");
+    },
+    actions: {},
+  });
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const bridge = yield* AgentBridge.AgentBridgeService;
+        const play = yield* HtmlPlay.make(ReviewQueue, {});
+        yield* AgentBridge.attachTestRoot(bridge, play.root);
+
+        expect(bridge.queryRows({ ref: "Throwing review queue" })).toEqual({
+          status: "unavailable",
+        });
+
+        const tool = bridge
+          .tools()
+          .find((candidate) => candidate.name === "ui_query_rows");
+        if (tool === undefined) {
+          return yield* Effect.fail("Expected ui_query_rows tool");
+        }
+        expect(
+          yield* Effect.promise(() =>
+            tool.execute({ ref: "Throwing review queue" }),
+          ),
+        ).toEqual({ status: "unavailable" });
+        expect(bridge.audit()).toEqual([]);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            AgentBridge.layer({ contracts: [ThrowingQueueAgent] }),
+            TestHost.layer(),
+            TestClock.layer(),
+          ),
+        ),
+      ),
+    ),
+  );
+});
