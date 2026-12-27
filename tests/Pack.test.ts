@@ -140,7 +140,11 @@ describe("tarball check", () => {
         join(packageDir, "package.json"),
         JSON.stringify({
           ...base,
-          exports: { ".": "../evil.js", "./absolute": "/evil.js" },
+          exports: {
+            ".": "../evil.js",
+            "./absolute": "/dist/index.js",
+            "./reentry": "../package/dist/index.js",
+          },
           bin: "../evil.js",
         }),
       );
@@ -154,7 +158,8 @@ describe("tarball check", () => {
       expect(proc.exitCode).toBe(0);
       expect(checkTarball(tarball)).toEqual([
         "exports: ../evil.js is not in the tarball",
-        "exports: /evil.js is not in the tarball",
+        "exports: /dist/index.js is not in the tarball",
+        "exports: ../package/dist/index.js is not in the tarball",
         "bin: ../evil.js is not in the tarball",
       ]);
     });

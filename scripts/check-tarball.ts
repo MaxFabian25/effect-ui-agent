@@ -33,9 +33,11 @@ const targets = (value: unknown): ReadonlyArray<string> => {
 };
 
 const entryInPackage = (target: string): string | undefined => {
-  if (posix.isAbsolute(target)) return undefined;
-  const entry = posix.normalize(posix.join("package", target));
-  return entry.startsWith("package/") ? entry : undefined;
+  const path = posix.normalize(target);
+  if (posix.isAbsolute(path) || path === ".." || path.startsWith("../")) {
+    return undefined;
+  }
+  return posix.join("package", path);
 };
 
 /** Problems with the tarball's manifest; empty when it ships cleanly. */
