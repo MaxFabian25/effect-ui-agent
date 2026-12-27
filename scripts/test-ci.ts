@@ -1,54 +1,78 @@
-import { $ } from "bun";
+// Prints the names in `.effect-tests.json` that the changes since $BASE_SHA can
+// affect. After a push to main, the planted faults wait for the daily run,
+// unless everything has to run.
 import { execFileSync } from "node:child_process";
+import { Config, Console, Effect } from "effect";
 
-export const changedFiles = (base: string | undefined) => {
-  if (!base || !/^[0-9a-f]{40}$/.test(base)) return;
-  try {
-    const diff = execFileSync(
-      "git",
-      ["diff", "--name-status", "-z", "--no-renames", base, "HEAD", "--"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-    const fields = diff.split("\0");
-    if (fields.pop() !== "" || fields.length === 0) return;
-    const files: string[] = [];
-    for (let i = 0; i < fields.length; i += 2) {
-      const file = fields[i + 1];
-      if (!file || fields[i] !== "M") return;
-      files.push(file);
-    }
-    return files;
-  } catch {
-    return;
-  }
+const FAULTS = "verify:faults";
+const ALL = [...new Bun.Glob("tests/**/*.test.ts").scanSync(".")].sort();
+
+type Rows = ReadonlyArray<readonly [RegExp, ReadonlyArray<string>]>;
+
+const PACKAGE = "package";
+
+/** The first row that fits a file names its tests. A file without a row runs everything. */
+const DOCUMENTS: Rows = [
+  // No test reads these.
+  [/^CHANGELOG\.md$|^\.vscode\/|^\.github\/dependabot\.yml$/u, []],
+];
+const CODE: Rows = [
+  // The package holds these.
+  [/^(?:README\.md|AGENTS\.md|LICENSE)$/u, ["tests/Pack.test.ts", PACKAGE]],
+  [/^src\/\w+\.ts$/u, [...ALL, PACKAGE, FAULTS]],
+  [/^tests\/fixtures\/\w+\.ts$/u, ALL],
+  [/^scripts\/check-release-tag\.ts$/u, ["tests/Release.test.ts"]],
+  [
+    /^scripts\/(?:pack|check-tarball|check-consumer)\.ts$/u,
+    ["tests/Pack.test.ts", PACKAGE],
+  ],
+  [/^scripts\/verify-faults\.ts$/u, [FAULTS]],
+];
+// The planted faults check only src/.
+const ownTest = (file: string) => (ALL.includes(file) ? [file] : undefined);
+
+const testsOf = (status: string, file: string) => {
+  const documents = DOCUMENTS.find(([files]) => files.test(file));
+  if (documents !== undefined) return documents[1];
+  // Git still names a deleted file, and a new one can change what a test finds.
+  if (status !== "M") return undefined;
+  return CODE.find(([files]) => files.test(file))?.[1] ?? ownTest(file);
 };
 
-export const selectedTests = (files: readonly string[] | undefined) => {
-  if (!files?.length) return;
-  const tests = new Set<string>();
-  for (const path of files) {
-    if (/^(?:README\.md|AGENTS\.md|LICENSE)$/.test(path)) {
-      tests.add("tests/Pack.test.ts");
-    } else if (/^tests\/[A-Za-z0-9]+\.test\.ts$/.test(path)) {
-      tests.add(path);
-    } else {
-      return;
+type Selection = ReadonlyArray<string> | { readonly everything: string };
+
+/** Each change is Git's letter for it and the file. */
+export const select = (
+  changes: ReadonlyArray<readonly [status: string, file: string]>,
+  event: string,
+): Selection => {
+  const names = new Set<string>();
+  for (const [status, file] of changes) {
+    const tests = testsOf(status, file);
+    if (tests === undefined) {
+      return { everything: `${file} changed (${status})` };
     }
+    for (const test of tests) names.add(test);
   }
-  return [...tests];
+  if (event === "push") names.delete(FAULTS);
+  return [...names];
 };
 
-if (import.meta.main) {
-  const tests = selectedTests(changedFiles(Bun.argv[2]));
-  await $`bun run build`;
-  if (tests) {
-    await $`bun run test ${tests}`;
-  } else {
-    await $`bun run test`;
+const main = Effect.gen(function* () {
+  const base = yield* Config.String("BASE_SHA");
+  const event = yield* Config.String("GITHUB_EVENT_NAME").pipe(
+    Config.withDefault("pull_request"),
+  );
+  const diff = execFileSync(
+    "git",
+    ["diff", "--name-status", "--no-renames", "--no-ext-diff", "-z", base],
+    { encoding: "utf8" },
+  ).split("\0");
+  const changes: Array<readonly [string, string]> = [];
+  for (let i = 0; i < diff.length - 1; i += 2) {
+    changes.push([diff[i] ?? "", diff[i + 1] ?? ""]);
   }
-  const output = await $`bun run pack --skip-build`.text();
-  const tarball = output.split("\n")[0];
-  if (!tarball) throw new Error("Pack did not report a tarball.");
-  await $`bun run check:tarball ${tarball}`;
-  await $`bun run check:consumer --tarball ${tarball}`;
-}
+  yield* Console.log(JSON.stringify(select(changes, event)));
+});
+
+if (import.meta.main) await Effect.runPromise(main);
