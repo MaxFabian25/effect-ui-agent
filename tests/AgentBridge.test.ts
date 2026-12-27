@@ -771,4 +771,88 @@ describe("Native Effect UI AgentBridge", () => {
         ),
       ),
     ));
+
+  test("snapshot keeps exact dynamic confirm for no-arg actions and advertises a generic prompt when an action takes args", () => {
+    let argConfirmCalls = 0;
+    const ConfirmSnapshotAgent = AgentBridge.expose(ProjectSettings, {
+      label: "Confirm settings",
+      state: (model) => ({ name: model.name }),
+      actions: {
+        deleteById: {
+          description: "Delete an item by ID",
+          args: Schema.Struct({ id: Schema.String }),
+          confirm: (_model, { id }) => {
+            argConfirmCalls++;
+            return `Delete ${id}`;
+          },
+          toMessage: (_args, { source }) =>
+            SettingsMessage.DeletedProject({ source }),
+        },
+        deleteCurrent: {
+          description: "Delete the current project",
+          args: Schema.Struct({}),
+          confirm: (model) => `Deletes "${model.name}"`,
+          toMessage: (_args, { source }) =>
+            SettingsMessage.DeletedProject({ source }),
+        },
+        deleteThrowing: {
+          description: "Delete with a failing dynamic confirm",
+          args: Schema.Struct({}),
+          confirm: () => {
+            throw new Error("confirm-failed");
+          },
+          toMessage: (_args, { source }) =>
+            SettingsMessage.DeletedProject({ source }),
+        },
+        renameStatic: {
+          description: "Rename with static confirmation",
+          args: Schema.Struct({ name: Schema.String }),
+          confirm: "Rename project?",
+          toMessage: ({ name }, { source }) =>
+            SettingsMessage.UpdatedName({ name, source }),
+        },
+      },
+    });
+
+    return run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const bridge = yield* AgentBridge.AgentBridgeService;
+          const play = yield* HtmlPlay.make(ProjectSettings, {});
+          yield* AgentBridge.attachTestRoot(bridge, play.root);
+
+          const actions = bridge.snapshot()[0]?.actions ?? [];
+          const confirmOf = (name: string) =>
+            actions.find((action) => action.name === name)?.confirm;
+
+          expect(confirmOf("deleteById")).toBe("Confirmation required");
+          expect(argConfirmCalls).toBe(0);
+          expect(confirmOf("deleteCurrent")).toBe('Deletes "Default project"');
+          expect(confirmOf("deleteThrowing")).toBe("Confirmation required");
+          expect(confirmOf("renameStatic")).toBe("Rename project?");
+
+          const blocked = yield* bridge.act({
+            steps: [
+              {
+                ref: "Confirm settings",
+                action: "deleteById",
+                args: { id: "item-7" },
+              },
+            ],
+          });
+          expect(blocked.ok).toBe(false);
+          expect(blocked.error?.message).toBe("Needs a person: Delete item-7");
+          expect(argConfirmCalls).toBe(1);
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              AgentBridge.layer({ contracts: [ConfirmSnapshotAgent] }),
+              TestHost.layer(),
+              TestClock.layer(),
+            ),
+          ),
+        ),
+      ),
+    );
+  });
 });
