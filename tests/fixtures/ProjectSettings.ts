@@ -5,7 +5,6 @@ import { Redacted, Schema } from "effect";
 import * as AgentBridge from "../../src/index.ts";
 
 export const Visibility = Schema.Literals(["public", "internal", "private"]);
-export type Visibility = typeof Visibility.Type;
 
 const SourceSchema = Schema.Literals(["user", "agent"]);
 
@@ -22,9 +21,8 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   ToggledRecoveryCodes: {},
   DeletedProject: { source: SourceSchema },
 });
-export type SettingsMessage = typeof SettingsMessage.Type;
 
-export const SettingsModel = Schema.Struct({
+const SettingsModel = Schema.Struct({
   name: Schema.String,
   visibility: Visibility,
   visibilityOpen: Schema.Boolean,
