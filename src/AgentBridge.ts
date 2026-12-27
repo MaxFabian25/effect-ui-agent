@@ -689,12 +689,15 @@ export const make = (options: {
         }
         if (!enabled) continue;
       }
+      const noArgs = takesNoArgs(spec.args);
       let confirm: string | undefined;
       if (typeof spec.confirm === "string") {
         confirm = spec.confirm;
       } else if (typeof spec.confirm === "function") {
         if (isHidden) {
           confirm = "Confirmation required after reveal";
+        } else if (!noArgs) {
+          confirm = "Confirmation required";
         } else {
           try {
             confirm = spec.confirm(model, {});
@@ -706,7 +709,7 @@ export const make = (options: {
       actions.push({
         name,
         description: spec.description,
-        inputSchema: jsonSchemaOf(takesNoArgs(spec.args) ? NoArgs : spec.args),
+        inputSchema: jsonSchemaOf(noArgs ? NoArgs : spec.args),
         ...(confirm !== undefined ? { confirm } : {}),
         ...(spec.secret === true ? { secret: true } : {}),
       });
