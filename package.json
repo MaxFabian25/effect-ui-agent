@@ -66,7 +66,7 @@
     "@effect/vitest": "4.2.2",
     "@types/bun": "1.5.0",
     "effect": "4.2.2",
-    "effect-config": "github:MaxFabian25/effect-config#351e7171cb8f42ac3afa48597d181555fb48f7f8",
+    "effect-config": "github:MaxFabian25/effect-config#2a4d750ab0195e2b89c7cbcd73928cebcd0e55de",
     "happy-dom": "21.0.4"
   }
 }
