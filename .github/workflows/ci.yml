@@ -24,7 +24,7 @@ jobs:
       contents: write
       issues: write
       pull-requests: read
-    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@be9d764937ab7d0fcb535b5a0c1bc005a482e8ae
+    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@9ba6b7643664b9944ae15b9fe94fdb388c0fbaef
     with:
       runs-on: ubuntu-latest
       combined-type-check: true
