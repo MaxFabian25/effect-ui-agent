@@ -16,6 +16,6 @@ To check a specific archive, pass the path on the first line of `bun run pack` t
 
 For releases, see [Releasing](README.md#releasing) and the source workflow's `stage` job in `.github/workflows/release.yml`. It uses Node and npm because Bun 1.4.5 lacks staged publishing and provenance.
 
-## Goal
+## Design principles
 
-[GOALS.md](https://github.com/MaxFabian25/effect-ui-agent/blob/main/GOALS.md) says what success is for this project. Read it before you choose between two ways or propose new work here.
+[PRINCIPLES.md](https://github.com/MaxFabian25/effect-config/blob/main/PRINCIPLES.md) says what this project builds and what it gives up for that. Read it before you choose between two ways or propose new work.
